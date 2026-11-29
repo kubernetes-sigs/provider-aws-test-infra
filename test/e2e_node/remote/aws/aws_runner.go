@@ -374,7 +374,7 @@ func (a *AWSRunner) getAWSInstance(img internalAWSImage) (*awsInstance, error) {
 
 		// ensure that containerd or CRIO is running
 		var output string
-		output, err = remote.SSH(testInstance.instanceID, "sh", "-c", "systemctl list-units  --type=service  --state=running | grep -e containerd -e crio")
+		output, err = remote.SSH(testInstance.instanceID, "sh", "-c", "'systemctl list-units  --type=service  --state=running | grep -e containerd -e crio'")
 		if err != nil {
 			err = fmt.Errorf("instance %s not running containerd/crio daemon - Command failed: %s", testInstance.instanceID, output)
 			continue
