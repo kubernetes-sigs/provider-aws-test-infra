@@ -173,6 +173,9 @@ curl -fsSL https://github.com/containernetworking/plugins/releases/download/${CN
 # Use systemd cgroup if specified in env
 systemdCgroup="${CONTAINERD_SYSTEMD_CGROUP:-"true"}"
 
+# Extra config for each runtime handler if specified in env
+runtime_handler_config="${CONTAINERD_RUNTIME_HANDLER_CONFIG:-""}"
+
 log_level="${CONTAINERD_LOG_LEVEL:-"info"}"
 max_container_log_line="${CONTAINERD_MAX_CONTAINER_LOG_LINE:-16384}"
 cat > ${config_path} <<EOF
@@ -197,6 +200,7 @@ disabled_plugins = ["io.containerd.internal.v1.restart"]
   default_runtime_name = "${CONTAINERD_DEFAULT_RUNTIME:-"runc"}"
 [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc]
   runtime_type = "io.containerd.runc.v2"
+${runtime_handler_config}
 [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
   BinaryName = "${CONTAINERD_HOME}/usr/local/sbin/runc"
   SystemdCgroup = ${systemdCgroup}
@@ -209,6 +213,7 @@ if [[ -n "${containerd_extra_runtime_handler}" ]]; then
   cat >> ${config_path} <<EOF
 [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.${containerd_extra_runtime_handler}]
   runtime_type = "${CONTAINERD_EXTRA_RUNTIME_TYPE:-io.containerd.runc.v2}"
+${runtime_handler_config}
 
 [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.${containerd_extra_runtime_handler}.options]
 ${CONTAINERD_EXTRA_RUNTIME_OPTIONS:-}
