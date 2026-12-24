@@ -156,6 +156,15 @@ if [[ -n "${TIMEOUT:-"4h"}" ]] ; then
   timeout_arg="--test-timeout=${TIMEOUT:-"4h"}"
 fi
 
+# CONTAINERD_ENV_URL replaces the containerd env file in the user data of each image
+containerd_env_url=${CONTAINERD_ENV_URL:-""}
+if [[ -n ${containerd_env_url} ]]; then
+  grep user_data_file "${image_config_dir}/${image_config_file}" | while read -r _ f; do
+    sed -i "s|containerd-env: .*|containerd-env: ${containerd_env_url}|" "${image_config_dir}/${f}"
+    grep -q -F "containerd-env: ${containerd_env_url}" "${image_config_dir}/${f}"
+  done
+fi
+
 # get the account ID
 account=$(aws sts get-caller-identity --query Account --output text)
 if [[ ${account} == "" ]]; then
