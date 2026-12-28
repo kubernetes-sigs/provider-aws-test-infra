@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Describes one or more versions of a specified launch template. You can describe
@@ -75,6 +75,11 @@ type DescribeLaunchTemplateVersionsInput struct {
 	//   - ram-disk-id - The RAM disk ID.
 	Filters []types.Filter
 
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
+
 	// The ID of the launch template.
 	//
 	// To describe one or more versions of a specified launch template, you must
@@ -117,7 +122,7 @@ type DescribeLaunchTemplateVersionsInput struct {
 	//
 	// Default: false
 	//
-	// [Use a Systems Manager parameter instead of an AMI ID]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-templates.html#use-an-ssm-parameter-instead-of-an-ami-id
+	// [Use a Systems Manager parameter instead of an AMI ID]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-launch-template.html#use-an-ssm-parameter-instead-of-an-ami-id
 	ResolveAlias *bool
 
 	// One or more versions of the launch template. Valid values depend on whether you
@@ -137,6 +142,48 @@ type DescribeLaunchTemplateVersionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLaunchTemplateVersionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLaunchTemplateVersionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLaunchTemplateVersionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLaunchTemplateVersionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLaunchTemplateVersionsRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeLaunchTemplateVersionsRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.LaunchTemplateId != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsRequest_LaunchTemplateId, *v.LaunchTemplateId)
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLaunchTemplateVersionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.MaxVersion != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsRequest_MaxVersion, *v.MaxVersion)
+	}
+	if v.MinVersion != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsRequest_MinVersion, *v.MinVersion)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsRequest_NextToken, *v.NextToken)
+	}
+	if v.ResolveAlias != nil {
+		s.WriteBool(schemas.DescribeLaunchTemplateVersionsRequest_ResolveAlias, *v.ResolveAlias)
+	}
+	if v.Versions != nil {
+		serializeVersionStringList(s, schemas.DescribeLaunchTemplateVersionsRequest_Versions, v.Versions)
+	}
+}
+
 type DescribeLaunchTemplateVersionsOutput struct {
 
 	// Information about the launch template versions.
@@ -152,71 +199,50 @@ type DescribeLaunchTemplateVersionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLaunchTemplateVersionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLaunchTemplateVersionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLaunchTemplateVersionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplateVersions != nil {
+		serializeLaunchTemplateVersionSet(s, schemas.DescribeLaunchTemplateVersionsResult_LaunchTemplateVersions, v.LaunchTemplateVersions)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLaunchTemplateVersionsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeLaunchTemplateVersionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLaunchTemplateVersionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLaunchTemplateVersionsResult_LaunchTemplateVersions:
+			return deserializeLaunchTemplateVersionSet(d, schemas.DescribeLaunchTemplateVersionsResult_LaunchTemplateVersions, &v.LaunchTemplateVersions)
+		case schemas.DescribeLaunchTemplateVersionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLaunchTemplateVersionsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLaunchTemplateVersionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLaunchTemplateVersions, schemas.DescribeLaunchTemplateVersionsRequest, schemas.DescribeLaunchTemplateVersionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLaunchTemplateVersions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLaunchTemplateVersions, schemas.DescribeLaunchTemplateVersionsRequest, schemas.DescribeLaunchTemplateVersionsResult), output: &DescribeLaunchTemplateVersionsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLaunchTemplateVersions{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeLaunchTemplateVersions"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeLaunchTemplateVersions(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -229,6 +255,9 @@ func (c *Client) addOperationDescribeLaunchTemplateVersionsMiddlewares(stack *mi
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -331,11 +360,3 @@ type DescribeLaunchTemplateVersionsAPIClient interface {
 }
 
 var _ DescribeLaunchTemplateVersionsAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeLaunchTemplateVersions(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeLaunchTemplateVersions",
-	}
-}

@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Returns a list of instance types with the specified instance attributes. You
@@ -19,14 +19,13 @@ import (
 // of the specified parameters. If you specify multiple values for a parameter, you
 // get instance types that satisfy any of the specified values.
 //
-// For more information, see [Preview instance types with specified attributes], [Attribute-based instance type selection for EC2 Fleet], [Attribute-based instance type selection for Spot Fleet], and [Spot placement score] in the Amazon EC2 User Guide, and [Creating an Auto Scaling group using attribute-based instance type selection] in the
+// For more information, see [Preview instance types with specified attributes], [Specify attributes for instance type selection for EC2 Fleet or Spot Fleet], and [Spot placement score] in the Amazon EC2 User Guide, and [Creating mixed instance groups using attribute-based instance type selection] in the
 // Amazon EC2 Auto Scaling User Guide.
 //
-// [Attribute-based instance type selection for EC2 Fleet]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-fleet-attribute-based-instance-type-selection.html
-// [Preview instance types with specified attributes]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-fleet-attribute-based-instance-type-selection.html#spotfleet-get-instance-types-from-instance-requirements
+// [Specify attributes for instance type selection for EC2 Fleet or Spot Fleet]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-fleet-attribute-based-instance-type-selection.html
+// [Preview instance types with specified attributes]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-fleet-attribute-based-instance-type-selection.html#ec2fleet-get-instance-types-from-instance-requirements
+// [Creating mixed instance groups using attribute-based instance type selection]: https://docs.aws.amazon.com/autoscaling/ec2/userguide/create-asg-instance-type-requirements.html
 // [Spot placement score]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-placement-score.html
-// [Attribute-based instance type selection for Spot Fleet]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-fleet-attribute-based-instance-type-selection.html
-// [Creating an Auto Scaling group using attribute-based instance type selection]: https://docs.aws.amazon.com/autoscaling/ec2/userguide/create-asg-instance-type-requirements.html
 func (c *Client) GetInstanceTypesFromInstanceRequirements(ctx context.Context, params *GetInstanceTypesFromInstanceRequirementsInput, optFns ...func(*Options)) (*GetInstanceTypesFromInstanceRequirementsOutput, error) {
 	if params == nil {
 		params = &GetInstanceTypesFromInstanceRequirementsInput{}
@@ -59,6 +58,9 @@ type GetInstanceTypesFromInstanceRequirementsInput struct {
 	// This member is required.
 	VirtualizationTypes []types.VirtualizationType
 
+	// Reserved.
+	Context *string
+
 	// Checks whether you have the required permissions for the action, without
 	// actually making the request, and provides an error response. If you have the
 	// required permissions, the error response is DryRunOperation . Otherwise, it is
@@ -79,6 +81,38 @@ type GetInstanceTypesFromInstanceRequirementsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTypesFromInstanceRequirementsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTypesFromInstanceRequirementsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ArchitectureTypes != nil {
+		serializeArchitectureTypeSet(s, schemas.GetInstanceTypesFromInstanceRequirementsRequest_ArchitectureTypes, v.ArchitectureTypes)
+	}
+	if v.Context != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsRequest_Context, *v.Context)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetInstanceTypesFromInstanceRequirementsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceRequirements != nil {
+		s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsRequest_InstanceRequirements)
+		v.InstanceRequirements.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetInstanceTypesFromInstanceRequirementsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsRequest_NextToken, *v.NextToken)
+	}
+	if v.VirtualizationTypes != nil {
+		serializeVirtualizationTypeSet(s, schemas.GetInstanceTypesFromInstanceRequirementsRequest_VirtualizationTypes, v.VirtualizationTypes)
+	}
+}
+
 type GetInstanceTypesFromInstanceRequirementsOutput struct {
 
 	// The instance types with the specified instance attributes.
@@ -94,74 +128,53 @@ type GetInstanceTypesFromInstanceRequirementsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTypes != nil {
+		serializeInstanceTypeInfoFromInstanceRequirementsSet(s, schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes, v.InstanceTypes)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetInstanceTypesFromInstanceRequirementsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes:
+			return deserializeInstanceTypeInfoFromInstanceRequirementsSet(d, schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes, &v.InstanceTypes)
+		case schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetInstanceTypesFromInstanceRequirementsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTypesFromInstanceRequirements, schemas.GetInstanceTypesFromInstanceRequirementsRequest, schemas.GetInstanceTypesFromInstanceRequirementsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetInstanceTypesFromInstanceRequirements{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTypesFromInstanceRequirements, schemas.GetInstanceTypesFromInstanceRequirementsRequest, schemas.GetInstanceTypesFromInstanceRequirementsResult), output: &GetInstanceTypesFromInstanceRequirementsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetInstanceTypesFromInstanceRequirements{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetInstanceTypesFromInstanceRequirements"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpGetInstanceTypesFromInstanceRequirementsValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetInstanceTypesFromInstanceRequirements(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -174,6 +187,9 @@ func (c *Client) addOperationGetInstanceTypesFromInstanceRequirementsMiddlewares
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -278,11 +294,3 @@ type GetInstanceTypesFromInstanceRequirementsAPIClient interface {
 }
 
 var _ GetInstanceTypesFromInstanceRequirementsAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opGetInstanceTypesFromInstanceRequirements(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetInstanceTypesFromInstanceRequirements",
-	}
-}

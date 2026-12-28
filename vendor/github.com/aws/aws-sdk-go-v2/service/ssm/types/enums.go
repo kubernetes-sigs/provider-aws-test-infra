@@ -2,6 +2,50 @@
 
 package types
 
+type AccessRequestStatus string
+
+// Enum values for AccessRequestStatus
+const (
+	AccessRequestStatusApproved AccessRequestStatus = "Approved"
+	AccessRequestStatusRejected AccessRequestStatus = "Rejected"
+	AccessRequestStatusRevoked  AccessRequestStatus = "Revoked"
+	AccessRequestStatusExpired  AccessRequestStatus = "Expired"
+	AccessRequestStatusPending  AccessRequestStatus = "Pending"
+)
+
+// Values returns all known values for AccessRequestStatus. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (AccessRequestStatus) Values() []AccessRequestStatus {
+	return []AccessRequestStatus{
+		"Approved",
+		"Rejected",
+		"Revoked",
+		"Expired",
+		"Pending",
+	}
+}
+
+type AccessType string
+
+// Enum values for AccessType
+const (
+	AccessTypeStandard   AccessType = "Standard"
+	AccessTypeJustintime AccessType = "JustInTime"
+)
+
+// Values returns all known values for AccessType. Note that this can be expanded
+// in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (AccessType) Values() []AccessType {
+	return []AccessType{
+		"Standard",
+		"JustInTime",
+	}
+}
+
 type AssociationComplianceSeverity string
 
 // Enum values for AssociationComplianceSeverity
@@ -84,6 +128,7 @@ const (
 	AssociationFilterKeyLastExecutedAfter  AssociationFilterKey = "LastExecutedAfter"
 	AssociationFilterKeyAssociationName    AssociationFilterKey = "AssociationName"
 	AssociationFilterKeyResourceGroupName  AssociationFilterKey = "ResourceGroupName"
+	AssociationFilterKeyCloudConnectorId   AssociationFilterKey = "CloudConnectorId"
 )
 
 // Values returns all known values for AssociationFilterKey. Note that this can be
@@ -100,6 +145,7 @@ func (AssociationFilterKey) Values() []AssociationFilterKey {
 		"LastExecutedAfter",
 		"AssociationName",
 		"ResourceGroupName",
+		"CloudConnectorId",
 	}
 }
 
@@ -301,6 +347,7 @@ type AutomationSubtype string
 // Enum values for AutomationSubtype
 const (
 	AutomationSubtypeChangeRequest AutomationSubtype = "ChangeRequest"
+	AutomationSubtypeAccessRequest AutomationSubtype = "AccessRequest"
 )
 
 // Values returns all known values for AutomationSubtype. Note that this can be
@@ -310,6 +357,7 @@ const (
 func (AutomationSubtype) Values() []AutomationSubtype {
 	return []AutomationSubtype{
 		"ChangeRequest",
+		"AccessRequest",
 	}
 }
 
@@ -348,6 +396,50 @@ func (CalendarState) Values() []CalendarState {
 	return []CalendarState{
 		"OPEN",
 		"CLOSED",
+	}
+}
+
+type CloudConnectorFilterKey string
+
+// Enum values for CloudConnectorFilterKey
+const (
+	CloudConnectorFilterKeySubscriptionId CloudConnectorFilterKey = "SubscriptionId"
+	CloudConnectorFilterKeyTenantId       CloudConnectorFilterKey = "TenantId"
+	CloudConnectorFilterKeyProjectId      CloudConnectorFilterKey = "ProjectId"
+	CloudConnectorFilterKeyOrganizationId CloudConnectorFilterKey = "OrganizationId"
+)
+
+// Values returns all known values for CloudConnectorFilterKey. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (CloudConnectorFilterKey) Values() []CloudConnectorFilterKey {
+	return []CloudConnectorFilterKey{
+		"SubscriptionId",
+		"TenantId",
+		"ProjectId",
+		"OrganizationId",
+	}
+}
+
+type CloudProvider string
+
+// Enum values for CloudProvider
+const (
+	CloudProviderAws   CloudProvider = "AWS"
+	CloudProviderAzure CloudProvider = "Azure"
+	CloudProviderGcp   CloudProvider = "GCP"
+)
+
+// Values returns all known values for CloudProvider. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (CloudProvider) Values() []CloudProvider {
+	return []CloudProvider{
+		"AWS",
+		"Azure",
+		"GCP",
 	}
 }
 
@@ -572,6 +664,25 @@ func (ConnectionStatus) Values() []ConnectionStatus {
 	}
 }
 
+type DeletionMode string
+
+// Enum values for DeletionMode
+const (
+	DeletionModeRemoveSharing     DeletionMode = "RemoveSharing"
+	DeletionModeRollbackMigration DeletionMode = "RollbackMigration"
+)
+
+// Values returns all known values for DeletionMode. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (DeletionMode) Values() []DeletionMode {
+	return []DeletionMode{
+		"RemoveSharing",
+		"RollbackMigration",
+	}
+}
+
 type DescribeActivationsFilterKeys string
 
 // Enum values for DescribeActivationsFilterKeys
@@ -591,6 +702,25 @@ func (DescribeActivationsFilterKeys) Values() []DescribeActivationsFilterKeys {
 		"ActivationIds",
 		"DefaultInstanceName",
 		"IamRole",
+	}
+}
+
+type DHMCPermissionModel string
+
+// Enum values for DHMCPermissionModel
+const (
+	DHMCPermissionModelServiceManaged DHMCPermissionModel = "SERVICE_MANAGED"
+	DHMCPermissionModelSelfManaged    DHMCPermissionModel = "SELF_MANAGED"
+)
+
+// Values returns all known values for DHMCPermissionModel. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (DHMCPermissionModel) Values() []DHMCPermissionModel {
+	return []DHMCPermissionModel{
+		"SERVICE_MANAGED",
+		"SELF_MANAGED",
 	}
 }
 
@@ -794,6 +924,8 @@ const (
 	DocumentTypeCloudFormation                 DocumentType = "CloudFormation"
 	DocumentTypeConformancePackTemplate        DocumentType = "ConformancePackTemplate"
 	DocumentTypeQuickSetup                     DocumentType = "QuickSetup"
+	DocumentTypeManualApprovalPolicy           DocumentType = "ManualApprovalPolicy"
+	DocumentTypeAutoApprovalPolicy             DocumentType = "AutoApprovalPolicy"
 )
 
 // Values returns all known values for DocumentType. Note that this can be
@@ -817,6 +949,8 @@ func (DocumentType) Values() []DocumentType {
 		"CloudFormation",
 		"ConformancePackTemplate",
 		"QuickSetup",
+		"ManualApprovalPolicy",
+		"AutoApprovalPolicy",
 	}
 }
 
@@ -836,6 +970,29 @@ func (ExecutionMode) Values() []ExecutionMode {
 	return []ExecutionMode{
 		"Auto",
 		"Interactive",
+	}
+}
+
+type ExecutionPreviewStatus string
+
+// Enum values for ExecutionPreviewStatus
+const (
+	ExecutionPreviewStatusPending    ExecutionPreviewStatus = "Pending"
+	ExecutionPreviewStatusInProgress ExecutionPreviewStatus = "InProgress"
+	ExecutionPreviewStatusSuccess    ExecutionPreviewStatus = "Success"
+	ExecutionPreviewStatusFailed     ExecutionPreviewStatus = "Failed"
+)
+
+// Values returns all known values for ExecutionPreviewStatus. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ExecutionPreviewStatus) Values() []ExecutionPreviewStatus {
+	return []ExecutionPreviewStatus{
+		"Pending",
+		"InProgress",
+		"Success",
+		"Failed",
 	}
 }
 
@@ -876,6 +1033,27 @@ func (Fault) Values() []Fault {
 		"Client",
 		"Server",
 		"Unknown",
+	}
+}
+
+type ImpactType string
+
+// Enum values for ImpactType
+const (
+	ImpactTypeMutating     ImpactType = "Mutating"
+	ImpactTypeNonMutating  ImpactType = "NonMutating"
+	ImpactTypeUndetermined ImpactType = "Undetermined"
+)
+
+// Values returns all known values for ImpactType. Note that this can be expanded
+// in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ImpactType) Values() []ImpactType {
+	return []ImpactType{
+		"Mutating",
+		"NonMutating",
+		"Undetermined",
 	}
 }
 
@@ -1194,6 +1372,168 @@ func (MaintenanceWindowTaskType) Values() []MaintenanceWindowTaskType {
 	}
 }
 
+type ManagedStatus string
+
+// Enum values for ManagedStatus
+const (
+	ManagedStatusAll       ManagedStatus = "All"
+	ManagedStatusManaged   ManagedStatus = "Managed"
+	ManagedStatusUnmanaged ManagedStatus = "Unmanaged"
+)
+
+// Values returns all known values for ManagedStatus. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ManagedStatus) Values() []ManagedStatus {
+	return []ManagedStatus{
+		"All",
+		"Managed",
+		"Unmanaged",
+	}
+}
+
+type NodeAggregatorType string
+
+// Enum values for NodeAggregatorType
+const (
+	NodeAggregatorTypeCount NodeAggregatorType = "Count"
+)
+
+// Values returns all known values for NodeAggregatorType. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (NodeAggregatorType) Values() []NodeAggregatorType {
+	return []NodeAggregatorType{
+		"Count",
+	}
+}
+
+type NodeAttributeName string
+
+// Enum values for NodeAttributeName
+const (
+	NodeAttributeNameAgentVersion     NodeAttributeName = "AgentVersion"
+	NodeAttributeNamePlatformName     NodeAttributeName = "PlatformName"
+	NodeAttributeNamePlatformType     NodeAttributeName = "PlatformType"
+	NodeAttributeNamePlatformVersion  NodeAttributeName = "PlatformVersion"
+	NodeAttributeNameRegion           NodeAttributeName = "Region"
+	NodeAttributeNameResourceType     NodeAttributeName = "ResourceType"
+	NodeAttributeNameSourceType       NodeAttributeName = "SourceType"
+	NodeAttributeNameAvailabilityZone NodeAttributeName = "AvailabilityZone"
+)
+
+// Values returns all known values for NodeAttributeName. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (NodeAttributeName) Values() []NodeAttributeName {
+	return []NodeAttributeName{
+		"AgentVersion",
+		"PlatformName",
+		"PlatformType",
+		"PlatformVersion",
+		"Region",
+		"ResourceType",
+		"SourceType",
+		"AvailabilityZone",
+	}
+}
+
+type NodeFilterKey string
+
+// Enum values for NodeFilterKey
+const (
+	NodeFilterKeyAgentType              NodeFilterKey = "AgentType"
+	NodeFilterKeyAgentVersion           NodeFilterKey = "AgentVersion"
+	NodeFilterKeyComputerName           NodeFilterKey = "ComputerName"
+	NodeFilterKeyInstanceId             NodeFilterKey = "InstanceId"
+	NodeFilterKeyInstanceStatus         NodeFilterKey = "InstanceStatus"
+	NodeFilterKeyIpAddress              NodeFilterKey = "IpAddress"
+	NodeFilterKeyManagedStatus          NodeFilterKey = "ManagedStatus"
+	NodeFilterKeyPlatformName           NodeFilterKey = "PlatformName"
+	NodeFilterKeyPlatformType           NodeFilterKey = "PlatformType"
+	NodeFilterKeyPlatformVersion        NodeFilterKey = "PlatformVersion"
+	NodeFilterKeyResourceType           NodeFilterKey = "ResourceType"
+	NodeFilterKeyOrganizationalUnitId   NodeFilterKey = "OrganizationalUnitId"
+	NodeFilterKeyOrganizationalUnitPath NodeFilterKey = "OrganizationalUnitPath"
+	NodeFilterKeyRegion                 NodeFilterKey = "Region"
+	NodeFilterKeyAccountId              NodeFilterKey = "AccountId"
+	NodeFilterKeySourceType             NodeFilterKey = "SourceType"
+	NodeFilterKeySourceId               NodeFilterKey = "SourceId"
+	NodeFilterKeySourceLocation         NodeFilterKey = "SourceLocation"
+	NodeFilterKeyAvailabilityZone       NodeFilterKey = "AvailabilityZone"
+	NodeFilterKeyAvailabilityZoneId     NodeFilterKey = "AvailabilityZoneId"
+)
+
+// Values returns all known values for NodeFilterKey. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (NodeFilterKey) Values() []NodeFilterKey {
+	return []NodeFilterKey{
+		"AgentType",
+		"AgentVersion",
+		"ComputerName",
+		"InstanceId",
+		"InstanceStatus",
+		"IpAddress",
+		"ManagedStatus",
+		"PlatformName",
+		"PlatformType",
+		"PlatformVersion",
+		"ResourceType",
+		"OrganizationalUnitId",
+		"OrganizationalUnitPath",
+		"Region",
+		"AccountId",
+		"SourceType",
+		"SourceId",
+		"SourceLocation",
+		"AvailabilityZone",
+		"AvailabilityZoneId",
+	}
+}
+
+type NodeFilterOperatorType string
+
+// Enum values for NodeFilterOperatorType
+const (
+	NodeFilterOperatorTypeEqual     NodeFilterOperatorType = "Equal"
+	NodeFilterOperatorTypeNotEqual  NodeFilterOperatorType = "NotEqual"
+	NodeFilterOperatorTypeBeginWith NodeFilterOperatorType = "BeginWith"
+)
+
+// Values returns all known values for NodeFilterOperatorType. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (NodeFilterOperatorType) Values() []NodeFilterOperatorType {
+	return []NodeFilterOperatorType{
+		"Equal",
+		"NotEqual",
+		"BeginWith",
+	}
+}
+
+type NodeTypeName string
+
+// Enum values for NodeTypeName
+const (
+	NodeTypeNameInstance NodeTypeName = "Instance"
+)
+
+// Values returns all known values for NodeTypeName. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (NodeTypeName) Values() []NodeTypeName {
+	return []NodeTypeName{
+		"Instance",
+	}
+}
+
 type NotificationEvent string
 
 // Enum values for NotificationEvent
@@ -1389,6 +1729,15 @@ const (
 	OpsItemFilterKeyCategory                          OpsItemFilterKey = "Category"
 	OpsItemFilterKeySeverity                          OpsItemFilterKey = "Severity"
 	OpsItemFilterKeyOpsitemType                       OpsItemFilterKey = "OpsItemType"
+	OpsItemFilterKeyAccessRequestRequesterArn         OpsItemFilterKey = "AccessRequestByRequesterArn"
+	OpsItemFilterKeyAccessRequestRequesterId          OpsItemFilterKey = "AccessRequestByRequesterId"
+	OpsItemFilterKeyAccessRequestApproverArn          OpsItemFilterKey = "AccessRequestByApproverArn"
+	OpsItemFilterKeyAccessRequestApproverId           OpsItemFilterKey = "AccessRequestByApproverId"
+	OpsItemFilterKeyAccessRequestSourceAccountId      OpsItemFilterKey = "AccessRequestBySourceAccountId"
+	OpsItemFilterKeyAccessRequestSourceOpsItemId      OpsItemFilterKey = "AccessRequestBySourceOpsItemId"
+	OpsItemFilterKeyAccessRequestSourceRegion         OpsItemFilterKey = "AccessRequestBySourceRegion"
+	OpsItemFilterKeyAccessRequestIsReplica            OpsItemFilterKey = "AccessRequestByIsReplica"
+	OpsItemFilterKeyAccessRequestTargetResourceId     OpsItemFilterKey = "AccessRequestByTargetResourceId"
 	OpsItemFilterKeyChangeRequestRequesterArn         OpsItemFilterKey = "ChangeRequestByRequesterArn"
 	OpsItemFilterKeyChangeRequestRequesterName        OpsItemFilterKey = "ChangeRequestByRequesterName"
 	OpsItemFilterKeyChangeRequestApproverArn          OpsItemFilterKey = "ChangeRequestByApproverArn"
@@ -1425,6 +1774,15 @@ func (OpsItemFilterKey) Values() []OpsItemFilterKey {
 		"Category",
 		"Severity",
 		"OpsItemType",
+		"AccessRequestByRequesterArn",
+		"AccessRequestByRequesterId",
+		"AccessRequestByApproverArn",
+		"AccessRequestByApproverId",
+		"AccessRequestBySourceAccountId",
+		"AccessRequestBySourceOpsItemId",
+		"AccessRequestBySourceRegion",
+		"AccessRequestByIsReplica",
+		"AccessRequestByTargetResourceId",
 		"ChangeRequestByRequesterArn",
 		"ChangeRequestByRequesterName",
 		"ChangeRequestByApproverArn",
@@ -1520,6 +1878,7 @@ const (
 	OpsItemStatusChangeCalendarOverrideRejected OpsItemStatus = "ChangeCalendarOverrideRejected"
 	OpsItemStatusPendingApproval                OpsItemStatus = "PendingApproval"
 	OpsItemStatusApproved                       OpsItemStatus = "Approved"
+	OpsItemStatusRevoked                        OpsItemStatus = "Revoked"
 	OpsItemStatusRejected                       OpsItemStatus = "Rejected"
 	OpsItemStatusClosed                         OpsItemStatus = "Closed"
 )
@@ -1547,6 +1906,7 @@ func (OpsItemStatus) Values() []OpsItemStatus {
 		"ChangeCalendarOverrideRejected",
 		"PendingApproval",
 		"Approved",
+		"Revoked",
 		"Rejected",
 		"Closed",
 	}
@@ -1638,13 +1998,14 @@ type PatchComplianceDataState string
 
 // Enum values for PatchComplianceDataState
 const (
-	PatchComplianceDataStateInstalled              PatchComplianceDataState = "INSTALLED"
-	PatchComplianceDataStateInstalledOther         PatchComplianceDataState = "INSTALLED_OTHER"
-	PatchComplianceDataStateInstalledPendingReboot PatchComplianceDataState = "INSTALLED_PENDING_REBOOT"
-	PatchComplianceDataStateInstalledRejected      PatchComplianceDataState = "INSTALLED_REJECTED"
-	PatchComplianceDataStateMissing                PatchComplianceDataState = "MISSING"
-	PatchComplianceDataStateNotApplicable          PatchComplianceDataState = "NOT_APPLICABLE"
-	PatchComplianceDataStateFailed                 PatchComplianceDataState = "FAILED"
+	PatchComplianceDataStateInstalled               PatchComplianceDataState = "INSTALLED"
+	PatchComplianceDataStateInstalledOther          PatchComplianceDataState = "INSTALLED_OTHER"
+	PatchComplianceDataStateInstalledPendingReboot  PatchComplianceDataState = "INSTALLED_PENDING_REBOOT"
+	PatchComplianceDataStateInstalledRejected       PatchComplianceDataState = "INSTALLED_REJECTED"
+	PatchComplianceDataStateMissing                 PatchComplianceDataState = "MISSING"
+	PatchComplianceDataStateNotApplicable           PatchComplianceDataState = "NOT_APPLICABLE"
+	PatchComplianceDataStateFailed                  PatchComplianceDataState = "FAILED"
+	PatchComplianceDataStateAvailableSecurityUpdate PatchComplianceDataState = "AVAILABLE_SECURITY_UPDATE"
 )
 
 // Values returns all known values for PatchComplianceDataState. Note that this
@@ -1660,6 +2021,7 @@ func (PatchComplianceDataState) Values() []PatchComplianceDataState {
 		"MISSING",
 		"NOT_APPLICABLE",
 		"FAILED",
+		"AVAILABLE_SECURITY_UPDATE",
 	}
 }
 
@@ -1687,6 +2049,25 @@ func (PatchComplianceLevel) Values() []PatchComplianceLevel {
 		"LOW",
 		"INFORMATIONAL",
 		"UNSPECIFIED",
+	}
+}
+
+type PatchComplianceStatus string
+
+// Enum values for PatchComplianceStatus
+const (
+	PatchComplianceStatusCompliant    PatchComplianceStatus = "COMPLIANT"
+	PatchComplianceStatusNonCompliant PatchComplianceStatus = "NON_COMPLIANT"
+)
+
+// Values returns all known values for PatchComplianceStatus. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (PatchComplianceStatus) Values() []PatchComplianceStatus {
+	return []PatchComplianceStatus{
+		"COMPLIANT",
+		"NON_COMPLIANT",
 	}
 }
 
@@ -1873,6 +2254,25 @@ func (PlatformType) Values() []PlatformType {
 	}
 }
 
+type Provider string
+
+// Enum values for Provider
+const (
+	ProviderAzure Provider = "Azure"
+	ProviderGcp   Provider = "GCP"
+)
+
+// Values returns all known values for Provider. Note that this can be expanded in
+// the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (Provider) Values() []Provider {
+	return []Provider{
+		"Azure",
+		"GCP",
+	}
+}
+
 type RebootOption string
 
 // Enum values for RebootOption
@@ -1941,6 +2341,7 @@ const (
 	ResourceTypeForTaggingOpsmetadata       ResourceTypeForTagging = "OpsMetadata"
 	ResourceTypeForTaggingAutomation        ResourceTypeForTagging = "Automation"
 	ResourceTypeForTaggingAssociation       ResourceTypeForTagging = "Association"
+	ResourceTypeForTaggingCloudConnector    ResourceTypeForTagging = "CloudConnector"
 )
 
 // Values returns all known values for ResourceTypeForTagging. Note that this can
@@ -1958,6 +2359,7 @@ func (ResourceTypeForTagging) Values() []ResourceTypeForTagging {
 		"OpsMetadata",
 		"Automation",
 		"Association",
+		"CloudConnector",
 	}
 }
 
@@ -1994,6 +2396,7 @@ const (
 	SessionFilterKeyOwner         SessionFilterKey = "Owner"
 	SessionFilterKeyStatus        SessionFilterKey = "Status"
 	SessionFilterKeySessionId     SessionFilterKey = "SessionId"
+	SessionFilterKeyAccessType    SessionFilterKey = "AccessType"
 )
 
 // Values returns all known values for SessionFilterKey. Note that this can be
@@ -2008,6 +2411,7 @@ func (SessionFilterKey) Values() []SessionFilterKey {
 		"Owner",
 		"Status",
 		"SessionId",
+		"AccessType",
 	}
 }
 
@@ -2066,6 +2470,7 @@ const (
 	SignalTypeStartStep SignalType = "StartStep"
 	SignalTypeStopStep  SignalType = "StopStep"
 	SignalTypeResume    SignalType = "Resume"
+	SignalTypeRevoke    SignalType = "Revoke"
 )
 
 // Values returns all known values for SignalType. Note that this can be expanded
@@ -2079,6 +2484,7 @@ func (SignalType) Values() []SignalType {
 		"StartStep",
 		"StopStep",
 		"Resume",
+		"Revoke",
 	}
 }
 
@@ -2089,6 +2495,8 @@ const (
 	SourceTypeAwsEc2Instance        SourceType = "AWS::EC2::Instance"
 	SourceTypeAwsIotThing           SourceType = "AWS::IoT::Thing"
 	SourceTypeAwsSsmManagedinstance SourceType = "AWS::SSM::ManagedInstance"
+	SourceTypeAzureInstance         SourceType = "Microsoft.Compute/virtualMachines"
+	SourceTypeGcpInstance           SourceType = "compute.googleapis.com/Instance"
 )
 
 // Values returns all known values for SourceType. Note that this can be expanded
@@ -2100,6 +2508,8 @@ func (SourceType) Values() []SourceType {
 		"AWS::EC2::Instance",
 		"AWS::IoT::Thing",
 		"AWS::SSM::ManagedInstance",
+		"Microsoft.Compute/virtualMachines",
+		"compute.googleapis.com/Instance",
 	}
 }
 
@@ -2152,5 +2562,86 @@ func (StopType) Values() []StopType {
 	return []StopType{
 		"Complete",
 		"Cancel",
+	}
+}
+
+type ValidationFindingCode string
+
+// Enum values for ValidationFindingCode
+const (
+	ValidationFindingCodeTargetInaccessible                    ValidationFindingCode = "TargetInaccessible"
+	ValidationFindingCodeTargetUnusable                        ValidationFindingCode = "TargetUnusable"
+	ValidationFindingCodeTargetMissingPermissions              ValidationFindingCode = "TargetMissingPermissions"
+	ValidationFindingCodeTargetApiDisabled                     ValidationFindingCode = "TargetApiDisabled"
+	ValidationFindingCodeTargetStateWarning                    ValidationFindingCode = "TargetStateWarning"
+	ValidationFindingCodeAwsRoleAssumptionFailed               ValidationFindingCode = "AwsRoleAssumptionFailed"
+	ValidationFindingCodeWebIdentityTokenFailed                ValidationFindingCode = "WebIdentityTokenFailed"
+	ValidationFindingCodeOutboundWebIdentityFederationDisabled ValidationFindingCode = "OutboundWebIdentityFederationDisabled"
+	ValidationFindingCodeProviderCredentialCreationFailed      ValidationFindingCode = "ProviderCredentialCreationFailed"
+	ValidationFindingCodeTenantSummary                         ValidationFindingCode = "TenantSummary"
+	ValidationFindingCodeSubscriptionAccessible                ValidationFindingCode = "SubscriptionAccessible"
+)
+
+// Values returns all known values for ValidationFindingCode. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ValidationFindingCode) Values() []ValidationFindingCode {
+	return []ValidationFindingCode{
+		"TargetInaccessible",
+		"TargetUnusable",
+		"TargetMissingPermissions",
+		"TargetApiDisabled",
+		"TargetStateWarning",
+		"AwsRoleAssumptionFailed",
+		"WebIdentityTokenFailed",
+		"OutboundWebIdentityFederationDisabled",
+		"ProviderCredentialCreationFailed",
+		"TenantSummary",
+		"SubscriptionAccessible",
+	}
+}
+
+type ValidationFindingScopeType string
+
+// Enum values for ValidationFindingScopeType
+const (
+	ValidationFindingScopeTypeAzureTenant       ValidationFindingScopeType = "azure:tenant"
+	ValidationFindingScopeTypeAzureSubscription ValidationFindingScopeType = "azure:subscription"
+	ValidationFindingScopeTypeGcpOrganization   ValidationFindingScopeType = "gcp:organization"
+	ValidationFindingScopeTypeGcpProject        ValidationFindingScopeType = "gcp:project"
+)
+
+// Values returns all known values for ValidationFindingScopeType. Note that this
+// can be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ValidationFindingScopeType) Values() []ValidationFindingScopeType {
+	return []ValidationFindingScopeType{
+		"azure:tenant",
+		"azure:subscription",
+		"gcp:organization",
+		"gcp:project",
+	}
+}
+
+type ValidationFindingType string
+
+// Enum values for ValidationFindingType
+const (
+	ValidationFindingTypeInfo  ValidationFindingType = "INFO"
+	ValidationFindingTypeWarn  ValidationFindingType = "WARN"
+	ValidationFindingTypeError ValidationFindingType = "ERROR"
+)
+
+// Values returns all known values for ValidationFindingType. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ValidationFindingType) Values() []ValidationFindingType {
+	return []ValidationFindingType{
+		"INFO",
+		"WARN",
+		"ERROR",
 	}
 }

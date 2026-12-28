@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Creates a VPC endpoint. A VPC endpoint provides a private connection between
@@ -33,11 +32,6 @@ func (c *Client) CreateVpcEndpoint(ctx context.Context, params *CreateVpcEndpoin
 }
 
 type CreateVpcEndpointInput struct {
-
-	// The name of the endpoint service.
-	//
-	// This member is required.
-	ServiceName *string
 
 	// The ID of the VPC.
 	//
@@ -78,24 +72,57 @@ type CreateVpcEndpointInput struct {
 	//
 	// To use a private hosted zone, you must set the following VPC attributes to true
 	// : enableDnsHostnames and enableDnsSupport . Use ModifyVpcAttribute to set the VPC attributes.
-	//
-	// Default: true
 	PrivateDnsEnabled *bool
+
+	// (Resource and Tunnel endpoints only) The Amazon Resource Name (ARN) of a
+	// resource configuration associated with the VPC endpoint. The type of resource
+	// configuration depends on the endpoint type:
+	//
+	//   - For a Resource endpoint, you can specify a resource configuration that is
+	//   of type SINGLE , GROUP , or ARN . To reach a resource that belongs to a group,
+	//   specify the parent GROUP resource configuration.
+	//
+	//   - For a Tunnel endpoint, you can specify a resource configuration that is of
+	//   type CIDR .
+	//
+	// For more information about the types of resource configurations, see [Types of resource configurations] in the
+	// Amazon Web Services PrivateLink User Guide.
+	//
+	// This request fails if a VPC endpoint owned by a different Amazon Web Services
+	// account already exists on a resource gateway that is enabled for
+	// ResourceGatewayCharges payer responsibility.
+	//
+	// [Types of resource configurations]: https://docs.aws.amazon.com/vpc/latest/privatelink/resource-configuration.html
+	ResourceConfigurationArn *string
 
 	// (Gateway endpoint) The route table IDs.
 	RouteTableIds []string
 
-	// (Interface endpoint) The IDs of the security groups to associate with the
-	// endpoint network interfaces. If this parameter is not specified, we use the
-	// default security group for the VPC.
+	// (Interface, Resource, ServiceNetwork, and Tunnel endpoints only) The IDs of the
+	// security groups to associate with the endpoint network interfaces. If this
+	// parameter is not specified, we use the default security group for the VPC.
 	SecurityGroupIds []string
+
+	// The name of the endpoint service.
+	ServiceName *string
+
+	// The Amazon Resource Name (ARN) of a service network that will be associated
+	// with the VPC endpoint of type service-network.
+	ServiceNetworkArn *string
+
+	// The Region where the service is hosted. The default is the current Region.
+	ServiceRegion *string
 
 	// The subnet configurations for the endpoint.
 	SubnetConfigurations []types.SubnetConfiguration
 
-	// (Interface and Gateway Load Balancer endpoints) The IDs of the subnets in which
-	// to create endpoint network interfaces. For a Gateway Load Balancer endpoint, you
-	// can specify only one subnet.
+	// (Interface, Gateway Load Balancer endpoints, Resource, ServiceNetwork, and
+	// Tunnel endpoints only) The IDs of the subnets in which to create endpoint
+	// network interfaces. For a Gateway Load Balancer endpoint, you can specify only
+	// one subnet. For a Tunnel endpoint, the subnets must be in the Availability
+	// Zones of the resource gateway associated with the shared resource configuration.
+	// An endpoint network interface is created only in an Availability Zone that the
+	// resource gateway is also in.
 	SubnetIds []string
 
 	// The tags to associate with the endpoint.
@@ -103,10 +130,77 @@ type CreateVpcEndpointInput struct {
 
 	// The type of endpoint.
 	//
+	// For more information about the types of VPC endpoints, see [VPC endpoints] in the Amazon Web
+	// Services PrivateLink User Guide.
+	//
 	// Default: Gateway
+	//
+	// [VPC endpoints]: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html#concepts-vpc-endpoints
 	VpcEndpointType types.VpcEndpointType
 
 	noSmithyDocumentSerde
+}
+
+func (v *CreateVpcEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DnsOptions != nil {
+		s.WriteStruct(schemas.CreateVpcEndpointRequest_DnsOptions)
+		v.DnsOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpcEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.IpAddressType != "" {
+		s.WriteString(schemas.CreateVpcEndpointRequest_IpAddressType, string(v.IpAddressType))
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PrivateDnsEnabled != nil {
+		s.WriteBool(schemas.CreateVpcEndpointRequest_PrivateDnsEnabled, *v.PrivateDnsEnabled)
+	}
+	if v.ResourceConfigurationArn != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_ResourceConfigurationArn, *v.ResourceConfigurationArn)
+	}
+	if v.RouteTableIds != nil {
+		serializeVpcEndpointRouteTableIdList(s, schemas.CreateVpcEndpointRequest_RouteTableIds, v.RouteTableIds)
+	}
+	if v.SecurityGroupIds != nil {
+		serializeVpcEndpointSecurityGroupIdList(s, schemas.CreateVpcEndpointRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+	if v.ServiceName != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_ServiceName, *v.ServiceName)
+	}
+	if v.ServiceNetworkArn != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_ServiceNetworkArn, *v.ServiceNetworkArn)
+	}
+	if v.ServiceRegion != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_ServiceRegion, *v.ServiceRegion)
+	}
+	if v.SubnetConfigurations != nil {
+		serializeSubnetConfigurationsList(s, schemas.CreateVpcEndpointRequest_SubnetConfigurations, v.SubnetConfigurations)
+	}
+	if v.SubnetIds != nil {
+		serializeVpcEndpointSubnetIdList(s, schemas.CreateVpcEndpointRequest_SubnetIds, v.SubnetIds)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVpcEndpointRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcEndpointType != "" {
+		s.WriteString(schemas.CreateVpcEndpointRequest_VpcEndpointType, string(v.VpcEndpointType))
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateVpcEndpointRequest_VpcId, *v.VpcId)
+	}
 }
 
 type CreateVpcEndpointOutput struct {
@@ -124,74 +218,56 @@ type CreateVpcEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointResult_ClientToken, *v.ClientToken)
+	}
+	if v.VpcEndpoint != nil {
+		s.WriteStruct(schemas.CreateVpcEndpointResult_VpcEndpoint)
+		v.VpcEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpcEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpcEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpcEndpointResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVpcEndpointResult_ClientToken, v.ClientToken)
+		case schemas.CreateVpcEndpointResult_VpcEndpoint:
+			v.VpcEndpoint = &types.VpcEndpoint{}
+			return v.VpcEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpcEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpoint, schemas.CreateVpcEndpointRequest, schemas.CreateVpcEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpcEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpoint, schemas.CreateVpcEndpointRequest, schemas.CreateVpcEndpointResult), output: &CreateVpcEndpointOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpcEndpoint{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CreateVpcEndpoint"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpCreateVpcEndpointValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCreateVpcEndpoint(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -206,13 +282,8 @@ func (c *Client) addOperationCreateVpcEndpointMiddlewares(stack *middleware.Stac
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opCreateVpcEndpoint(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CreateVpcEndpoint",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

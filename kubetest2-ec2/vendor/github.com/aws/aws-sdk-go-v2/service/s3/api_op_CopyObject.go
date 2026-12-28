@@ -4,20 +4,29 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"github.com/aws/smithy-go/ptr"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
 // Creates a copy of an object that is already stored in Amazon S3.
 //
-// You can store individual objects of up to 5 TB in Amazon S3. You create a copy
+// End of support notice: As of October 1, 2025, Amazon S3 has discontinued
+// support for Email Grantee Access Control Lists (ACLs). If you attempt to use an
+// Email Grantee ACL in a request after October 1, 2025, the request will receive
+// an HTTP 405 (Method Not Allowed) error.
+//
+// This change affects the following Amazon Web Services Regions: US East (N.
+// Virginia), US West (N. California), US West (Oregon), Asia Pacific (Singapore),
+// Asia Pacific (Sydney), Asia Pacific (Tokyo), Europe (Ireland), and South America
+// (São Paulo).
+//
+// You can store individual objects of up to 50 TB in Amazon S3. You create a copy
 // of your object up to 5 GB in size in a single atomic action using this API.
 // However, to copy an object greater than 5 GB, you must use the multipart upload
 // Upload Part - Copy (UploadPartCopy) API. For more information, see [Copy Object Using the REST Multipart Upload API].
@@ -25,12 +34,20 @@ import (
 // You can copy individual objects between general purpose buckets, between
 // directory buckets, and between general purpose buckets and directory buckets.
 //
-// Directory buckets - For directory buckets, you must make requests for this API
-// operation to the Zonal endpoint. These endpoints support virtual-hosted-style
-// requests in the format
-// https://bucket_name.s3express-az_id.region.amazonaws.com/key-name . Path-style
-// requests are not supported. For more information, see [Regional and Zonal endpoints]in the Amazon S3 User
-// Guide.
+//   - Amazon S3 supports copy operations using Multi-Region Access Points only as
+//     a destination when using the Multi-Region Access Point ARN.
+//
+//   - Directory buckets - For directory buckets, you must make requests for this
+//     API operation to the Zonal endpoint. These endpoints support
+//     virtual-hosted-style requests in the format
+//     https://amzn-s3-demo-bucket.s3express-zone-id.region-code.amazonaws.com/key-name
+//     . Path-style requests are not supported. For more information about endpoints
+//     in Availability Zones, see [Regional and Zonal endpoints for directory buckets in Availability Zones]in the Amazon S3 User Guide. For more information
+//     about endpoints in Local Zones, see [Concepts for directory buckets in Local Zones]in the Amazon S3 User Guide.
+//
+//   - VPC endpoints don't support cross-Region requests (including copies). If
+//     you're using VPC endpoints, your source and destination buckets should be in the
+//     same Amazon Web Services Region as your VPC endpoint.
 //
 // Both the Region that you want to copy the object from and the Region that you
 // want to copy the object to must be enabled for your account. For more
@@ -72,14 +89,21 @@ import (
 //
 //   - If the source object that you want to copy is in a directory bucket, you
 //     must have the s3express:CreateSession permission in the Action element of a
-//     policy to read the object. By default, the session is in the ReadWrite mode.
-//     If you want to restrict the access, you can explicitly set the
-//     s3express:SessionMode condition key to ReadOnly on the copy source bucket.
+//     policy to read the object. If no session mode is specified, the session will be
+//     created with the maximum allowable privilege, attempting ReadWrite first, then
+//     ReadOnly if ReadWrite is not permitted. If you want to explicitly restrict the
+//     access to be read-only, you can set the s3express:SessionMode condition key to
+//     ReadOnly on the copy source bucket.
 //
 //   - If the copy destination is a directory bucket, you must have the
 //     s3express:CreateSession permission in the Action element of a policy to write
 //     the object to the destination. The s3express:SessionMode condition key can't
 //     be set to ReadOnly on the copy destination bucket.
+//
+// If the object is encrypted with SSE-KMS, you must also have the
+//
+//	kms:GenerateDataKey and kms:Decrypt permissions in IAM identity-based policies
+//	and KMS key policies for the KMS key.
 //
 // For example policies, see [Example bucket policies for S3 Express One Zone]and [Amazon Web Services Identity and Access Management (IAM) identity-based policies for S3 Express One Zone]in the Amazon S3 User Guide.
 //
@@ -122,8 +146,16 @@ import (
 // retrieval. If the copy source is in a different region, the data transfer is
 // billed to the copy source account. For pricing information, see [Amazon S3 pricing].
 //
-// HTTP Host header syntax  Directory buckets - The HTTP Host header syntax is
-// Bucket_name.s3express-az_id.region.amazonaws.com .
+// HTTP Host header syntax
+//
+//   - Directory buckets - The HTTP Host header syntax is
+//     Bucket-name.s3express-zone-id.region-code.amazonaws.com .
+//
+//   - Amazon S3 on Outposts - When you use this action with S3 on Outposts
+//     through the REST API, you must direct requests to the S3 on Outposts hostname.
+//     The S3 on Outposts hostname takes the form
+//     AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . The
+//     hostname isn't required when you use the Amazon Web Services CLI or SDKs.
 //
 // The following operations are related to CopyObject :
 //
@@ -131,16 +163,21 @@ import (
 //
 // [GetObject]
 //
+// You must URL encode any signed header values that contain spaces. For example,
+// if your header value is my file.txt , containing two spaces after my , you must
+// URL encode this value to my%20%20file.txt .
+//
+// [Concepts for directory buckets in Local Zones]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-lzs-for-directory-buckets.html
 // [Amazon Web Services Identity and Access Management (IAM) identity-based policies for S3 Express One Zone]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-security-iam-identity-policies.html
 // [Resolve the Error 200 response when copying objects to Amazon S3]: https://repost.aws/knowledge-center/s3-resolve-200-internalerror
 // [Copy Object Using the REST Multipart Upload API]: https://docs.aws.amazon.com/AmazonS3/latest/dev/CopyingObjctsUsingRESTMPUapi.html
 // [REST Authentication]: https://docs.aws.amazon.com/AmazonS3/latest/dev/RESTAuthentication.html
 // [Example bucket policies for S3 Express One Zone]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-security-iam-example-bucket-policies.html
-// [Regional and Zonal endpoints]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-Regions-and-Zones.html
 // [Enable or disable a Region for standalone accounts]: https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html#manage-acct-regions-enable-standalone
 // [Transfer Acceleration]: https://docs.aws.amazon.com/AmazonS3/latest/dev/transfer-acceleration.html
 // [PutObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html
 // [GetObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html
+// [Regional and Zonal endpoints for directory buckets in Availability Zones]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/endpoint-directory-buckets-AZ.html
 // [Amazon S3 pricing]: http://aws.amazon.com/s3/pricing/
 func (c *Client) CopyObject(ctx context.Context, params *CopyObjectInput, optFns ...func(*Options)) (*CopyObjectOutput, error) {
 	if params == nil {
@@ -163,31 +200,42 @@ type CopyObjectInput struct {
 	//
 	// Directory buckets - When you use this operation with a directory bucket, you
 	// must use virtual-hosted-style requests in the format
-	// Bucket_name.s3express-az_id.region.amazonaws.com . Path-style requests are not
-	// supported. Directory bucket names must be unique in the chosen Availability
-	// Zone. Bucket names must follow the format bucket_base_name--az-id--x-s3 (for
-	// example, DOC-EXAMPLE-BUCKET--usw2-az1--x-s3 ). For information about bucket
-	// naming restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
+	// Bucket-name.s3express-zone-id.region-code.amazonaws.com . Path-style requests
+	// are not supported. Directory bucket names must be unique in the chosen Zone
+	// (Availability Zone or Local Zone). Bucket names must follow the format
+	// bucket-base-name--zone-id--x-s3 (for example,
+	// amzn-s3-demo-bucket--usw2-az1--x-s3 ). For information about bucket naming
+	// restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
 	//
-	// Access points - When you use this action with an access point, you must provide
-	// the alias of the access point in place of the bucket name or specify the access
-	// point ARN. When using the access point ARN, you must direct requests to the
-	// access point hostname. The access point hostname takes the form
+	// Copying objects across different Amazon Web Services Regions isn't supported
+	// when the source or destination bucket is in Amazon Web Services Local Zones. The
+	// source and destination buckets must have the same parent Amazon Web Services
+	// Region. Otherwise, you get an HTTP 400 Bad Request error with the error code
+	// InvalidRequest .
+	//
+	// Access points - When you use this action with an access point for general
+	// purpose buckets, you must provide the alias of the access point in place of the
+	// bucket name or specify the access point ARN. When you use this action with an
+	// access point for directory buckets, you must provide the access point name in
+	// place of the bucket name. When using the access point ARN, you must direct
+	// requests to the access point hostname. The access point hostname takes the form
 	// AccessPointName-AccountId.s3-accesspoint.Region.amazonaws.com. When using this
 	// action with an access point through the Amazon Web Services SDKs, you provide
 	// the access point ARN in place of the bucket name. For more information about
 	// access point ARNs, see [Using access points]in the Amazon S3 User Guide.
 	//
-	// Access points and Object Lambda access points are not supported by directory
-	// buckets.
+	// Object Lambda access points are not supported by directory buckets.
 	//
-	// S3 on Outposts - When you use this action with Amazon S3 on Outposts, you must
-	// direct requests to the S3 on Outposts hostname. The S3 on Outposts hostname
-	// takes the form
-	// AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . When you
-	// use this action with S3 on Outposts through the Amazon Web Services SDKs, you
-	// provide the Outposts access point ARN in place of the bucket name. For more
-	// information about S3 on Outposts ARNs, see [What is S3 on Outposts?]in the Amazon S3 User Guide.
+	// S3 on Outposts - When you use this action with S3 on Outposts, you must use the
+	// Outpost bucket access point ARN or the access point alias for the destination
+	// bucket. You can only copy objects within the same Outpost bucket. It's not
+	// supported to copy objects across different Amazon Web Services Outposts, between
+	// buckets on the same Outposts, or between Outposts buckets and any other bucket
+	// types. For more information about S3 on Outposts, see [What is S3 on Outposts?]in the S3 on Outposts
+	// guide. When you use this action with S3 on Outposts through the REST API, you
+	// must direct requests to the S3 on Outposts hostname, in the format
+	// AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . The
+	// hostname isn't required when you use the Amazon Web Services CLI or SDKs.
 	//
 	// [Directory bucket naming rules]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-naming-rules.html
 	// [What is S3 on Outposts?]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/S3onOutposts.html
@@ -292,6 +340,35 @@ type CopyObjectInput struct {
 	// [Controlling ownership of objects and disabling ACLs]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html
 	ACL types.ObjectCannedACL
 
+	// Specifies whether you want to copy annotations from the source object or
+	// exclude them. If this header isn't specified, COPY is the default behavior.
+	//
+	// Valid Values: COPY | EXCLUDE
+	//
+	// You can specify this directive as either an HTTP header (
+	// x-amz-object-annotation-directive ) or as a query string parameter. Use the
+	// query string form when generating presigned URLs that need to control annotation
+	// copy behavior.
+	//
+	// When set to COPY , you must have s3:GetObjectAnnotation permission on the
+	// source object and s3:PutObjectAnnotation permission on the destination. Each
+	// annotation copied is billed as a separate PUT request. If annotations on the
+	// source are modified during the copy, Amazon S3 returns a retryable error.
+	//
+	// For directory buckets, annotations are not supported. Use EXCLUDE to copy
+	// objects to directory buckets without errors. If you specify COPY for a
+	// directory bucket, the request returns HTTP 501 (Not Implemented).
+	//
+	// When you copy objects using multipart upload (for example, when the Amazon Web
+	// Services CLI or Amazon Web Services SDKs use Transfer Manager for objects larger
+	// than approximately 8 MB), annotations are not copied by default. To include
+	// annotations, specify --copy-props default in the Amazon Web Services CLI or the
+	// equivalent SDK configuration. With this opt-in, the SDK reads source
+	// annotations, completes the multipart upload, and then writes each annotation to
+	// the destination. Between the upload completion and the last annotation write,
+	// the destination object exists without all its annotations.
+	AnnotationDirective types.AnnotationDirective
+
 	// Specifies whether Amazon S3 should use an S3 Bucket Key for object encryption
 	// with server-side encryption using Key Management Service (KMS) keys (SSE-KMS).
 	// If a target object uses SSE-KMS, you can enable an S3 Bucket Key for the object.
@@ -302,10 +379,14 @@ type CopyObjectInput struct {
 	//
 	// For more information, see [Amazon S3 Bucket Keys] in the Amazon S3 User Guide.
 	//
-	// This functionality is not supported when the destination bucket is a directory
-	// bucket.
+	// Directory buckets - S3 Bucket Keys aren't supported, when you copy SSE-KMS
+	// encrypted objects from general purpose buckets to directory buckets, from
+	// directory buckets to general purpose buckets, or between directory buckets,
+	// through [CopyObject]. In this case, Amazon S3 makes a call to KMS every time a copy request
+	// is made for a KMS-encrypted object.
 	//
 	// [Amazon S3 Bucket Keys]: https://docs.aws.amazon.com/AmazonS3/latest/dev/bucket-key.html
+	// [CopyObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_CopyObject.html
 	BucketKeyEnabled *bool
 
 	// Specifies the caching behavior along the request/reply chain.
@@ -469,6 +550,32 @@ type CopyObjectInput struct {
 	//   - This functionality is not supported for Amazon S3 on Outposts.
 	GrantWriteACP *string
 
+	// Copies the object if the entity tag (ETag) of the destination object matches
+	// the specified tag. If the ETag values do not match, the operation returns a 412
+	// Precondition Failed error. If a concurrent operation occurs during the upload S3
+	// returns a 409 ConditionalRequestConflict response. On a 409 failure you should
+	// fetch the object's ETag and retry the upload.
+	//
+	// Expects the ETag value as a string.
+	//
+	// For more information about conditional requests, see [RFC 7232].
+	//
+	// [RFC 7232]: https://tools.ietf.org/html/rfc7232
+	IfMatch *string
+
+	// Copies the object only if the object key name at the destination does not
+	// already exist in the bucket specified. Otherwise, Amazon S3 returns a 412
+	// Precondition Failed error. If a concurrent operation occurs during the upload S3
+	// returns a 409 ConditionalRequestConflict response. On a 409 failure you should
+	// retry the upload.
+	//
+	// Expects the '*' (asterisk) character.
+	//
+	// For more information about conditional requests, see [RFC 7232].
+	//
+	// [RFC 7232]: https://tools.ietf.org/html/rfc7232
+	IfNoneMatch *string
+
 	// A map of metadata to store with the object in S3.
 	Metadata map[string]string
 
@@ -489,6 +596,24 @@ type CopyObjectInput struct {
 	// [Amazon S3 condition key examples]: https://docs.aws.amazon.com/AmazonS3/latest/dev/amazon-s3-policy-keys.html
 	MetadataDirective types.MetadataDirective
 
+	// The event hold status to apply to the object copy. Set to ON to enable or OFF
+	// to disable.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHold types.ObjectLockEventHold
+
+	// The event hold duration in days to apply to the object copy. You cannot specify
+	// a duration in both days and years.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationDays *int32
+
+	// The event hold duration in years to apply to the object copy. You cannot
+	// specify a duration in both days and years.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationYears *int32
+
 	// Specifies whether you want to apply a legal hold to the object copy.
 	//
 	// This functionality is not supported for directory buckets.
@@ -507,9 +632,8 @@ type CopyObjectInput struct {
 	// Confirms that the requester knows that they will be charged for the request.
 	// Bucket owners need not specify this parameter in their requests. If either the
 	// source or destination S3 bucket has Requester Pays enabled, the requester will
-	// pay for corresponding charges to copy the object. For information about
-	// downloading objects from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User
-	// Guide.
+	// pay for the corresponding charges. For information about downloading objects
+	// from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User Guide.
 	//
 	// This functionality is not supported for directory buckets.
 	//
@@ -547,31 +671,49 @@ type CopyObjectInput struct {
 	// bucket.
 	SSECustomerKeyMD5 *string
 
-	// Specifies the Amazon Web Services KMS Encryption Context to use for object
-	// encryption. The value of this header is a base64-encoded UTF-8 string holding
-	// JSON with the encryption context key-value pairs. This value must be explicitly
-	// added to specify encryption context for CopyObject requests.
+	// Specifies the Amazon Web Services KMS Encryption Context as an additional
+	// encryption context to use for the destination object encryption. The value of
+	// this header is a base64-encoded UTF-8 string holding JSON with the encryption
+	// context key-value pairs.
 	//
-	// This functionality is not supported when the destination bucket is a directory
-	// bucket.
+	// General purpose buckets - This value must be explicitly added to specify
+	// encryption context for CopyObject requests if you want an additional encryption
+	// context for your destination object. The additional encryption context of the
+	// source object won't be copied to the destination object. For more information,
+	// see [Encryption context]in the Amazon S3 User Guide.
+	//
+	// Directory buckets - You can optionally provide an explicit encryption context
+	// value. The value must match the default encryption context - the bucket Amazon
+	// Resource Name (ARN). An additional encryption context value is not supported.
+	//
+	// [Encryption context]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html#encryption-context
 	SSEKMSEncryptionContext *string
 
-	// Specifies the KMS ID (Key ID, Key ARN, or Key Alias) to use for object
+	// Specifies the KMS key ID (Key ID, Key ARN, or Key Alias) to use for object
 	// encryption. All GET and PUT requests for an object protected by KMS will fail if
 	// they're not made via SSL or using SigV4. For information about configuring any
 	// of the officially supported Amazon Web Services SDKs and Amazon Web Services
 	// CLI, see [Specifying the Signature Version in Request Authentication]in the Amazon S3 User Guide.
 	//
-	// This functionality is not supported when the destination bucket is a directory
-	// bucket.
+	// Directory buckets - To encrypt data using SSE-KMS, it's recommended to specify
+	// the x-amz-server-side-encryption header to aws:kms . Then, the
+	// x-amz-server-side-encryption-aws-kms-key-id header implicitly uses the bucket's
+	// default KMS customer managed key ID. If you want to explicitly set the
+	// x-amz-server-side-encryption-aws-kms-key-id header, it must match the bucket's
+	// default customer managed key (using key ID or ARN, not alias). Your SSE-KMS
+	// configuration can only support 1 [customer managed key]per directory bucket's lifetime. The [Amazon Web Services managed key] ( aws/s3
+	// ) isn't supported.
 	//
+	// Incorrect key specification results in an HTTP 400 Bad Request error.
+	//
+	// [customer managed key]: https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#customer-cmk
 	// [Specifying the Signature Version in Request Authentication]: https://docs.aws.amazon.com/AmazonS3/latest/dev/UsingAWSSDK.html#specify-signature-version
+	// [Amazon Web Services managed key]: https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#aws-managed-cmk
 	SSEKMSKeyId *string
 
-	// The server-side encryption algorithm used when storing this object in Amazon S3
-	// (for example, AES256 , aws:kms , aws:kms:dsse ). Unrecognized or unsupported
-	// values won’t write a destination object and will receive a 400 Bad Request
-	// response.
+	// The server-side encryption algorithm used when storing this object in Amazon
+	// S3. Unrecognized or unsupported values won’t write a destination object and will
+	// receive a 400 Bad Request response.
 	//
 	// Amazon S3 automatically encrypts all new objects that are copied to an S3
 	// bucket. When copying an object, if you don't specify encryption information in
@@ -579,38 +721,81 @@ type CopyObjectInput struct {
 	// default encryption configuration of the destination bucket. By default, all
 	// buckets have a base level of encryption configuration that uses server-side
 	// encryption with Amazon S3 managed keys (SSE-S3). If the destination bucket has a
-	// default encryption configuration that uses server-side encryption with Key
-	// Management Service (KMS) keys (SSE-KMS), dual-layer server-side encryption with
-	// Amazon Web Services KMS keys (DSSE-KMS), or server-side encryption with
-	// customer-provided encryption keys (SSE-C), Amazon S3 uses the corresponding KMS
-	// key, or a customer-provided key to encrypt the target object copy.
-	//
-	// When you perform a CopyObject operation, if you want to use a different type of
-	// encryption setting for the target object, you can specify appropriate
-	// encryption-related headers to encrypt the target object with an Amazon S3
-	// managed key, a KMS key, or a customer-provided key. If the encryption setting in
-	// your request is different from the default encryption configuration of the
-	// destination bucket, the encryption setting in your request takes precedence.
+	// different default encryption configuration, Amazon S3 uses the corresponding
+	// encryption key to encrypt the target object copy.
 	//
 	// With server-side encryption, Amazon S3 encrypts your data as it writes your
 	// data to disks in its data centers and decrypts the data when you access it. For
 	// more information about server-side encryption, see [Using Server-Side Encryption]in the Amazon S3 User Guide.
 	//
-	// For directory buckets, only server-side encryption with Amazon S3 managed keys
-	// (SSE-S3) ( AES256 ) is supported.
+	// General purpose buckets
+	//
+	//   - For general purpose buckets, there are the following supported options for
+	//   server-side encryption: server-side encryption with Key Management Service (KMS)
+	//   keys (SSE-KMS), dual-layer server-side encryption with Amazon Web Services KMS
+	//   keys (DSSE-KMS), and server-side encryption with customer-provided encryption
+	//   keys (SSE-C). Amazon S3 uses the corresponding KMS key, or a customer-provided
+	//   key to encrypt the target object copy.
+	//
+	//   - When you perform a CopyObject operation, if you want to use a different type
+	//   of encryption setting for the target object, you can specify appropriate
+	//   encryption-related headers to encrypt the target object with an Amazon S3
+	//   managed key, a KMS key, or a customer-provided key. If the encryption setting in
+	//   your request is different from the default encryption configuration of the
+	//   destination bucket, the encryption setting in your request takes precedence.
+	//
+	// Directory buckets
+	//
+	//   - For directory buckets, there are only two supported options for server-side
+	//   encryption: server-side encryption with Amazon S3 managed keys (SSE-S3) (
+	//   AES256 ) and server-side encryption with KMS keys (SSE-KMS) ( aws:kms ). We
+	//   recommend that the bucket's default encryption uses the desired encryption
+	//   configuration and you don't override the bucket default encryption in your
+	//   CreateSession requests or PUT object requests. Then, new objects are
+	//   automatically encrypted with the desired encryption settings. For more
+	//   information, see [Protecting data with server-side encryption]in the Amazon S3 User Guide. For more information about the
+	//   encryption overriding behaviors in directory buckets, see [Specifying server-side encryption with KMS for new object uploads].
+	//
+	//   - To encrypt new object copies to a directory bucket with SSE-KMS, we
+	//   recommend you specify SSE-KMS as the directory bucket's default encryption
+	//   configuration with a KMS key (specifically, a [customer managed key]). The [Amazon Web Services managed key]( aws/s3 ) isn't
+	//   supported. Your SSE-KMS configuration can only support 1 [customer managed key]per directory bucket
+	//   for the lifetime of the bucket. After you specify a customer managed key for
+	//   SSE-KMS, you can't override the customer managed key for the bucket's SSE-KMS
+	//   configuration. Then, when you perform a CopyObject operation and want to
+	//   specify server-side encryption settings for new object copies with SSE-KMS in
+	//   the encryption-related request headers, you must ensure the encryption key is
+	//   the same customer managed key that you specified for the directory bucket's
+	//   default encryption configuration.
+	//
+	//   - S3 access points for Amazon FSx - When accessing data stored in Amazon FSx
+	//   file systems using S3 access points, the only valid server side encryption
+	//   option is aws:fsx . All Amazon FSx file systems have encryption configured by
+	//   default and are encrypted at rest. Data is automatically encrypted before being
+	//   written to the file system, and automatically decrypted as it is read. These
+	//   processes are handled transparently by Amazon FSx.
 	//
 	// [Using Server-Side Encryption]: https://docs.aws.amazon.com/AmazonS3/latest/dev/serv-side-encryption.html
+	// [Specifying server-side encryption with KMS for new object uploads]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-specifying-kms-encryption.html
+	// [customer managed key]: https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#customer-cmk
+	// [Protecting data with server-side encryption]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-serv-side-encryption.html
+	// [Amazon Web Services managed key]: https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#aws-managed-cmk
 	ServerSideEncryption types.ServerSideEncryption
 
-	// If the x-amz-storage-class header is not used, the copied object will be stored
-	// in the STANDARD Storage Class by default. The STANDARD storage class provides
-	// high durability and high availability. Depending on performance needs, you can
-	// specify a different Storage Class.
+	// If you don't specify a storage class, the copied object is stored in the
+	// destination bucket's default storage class, which is STANDARD unless you set a
+	// different default. The copy uses the destination bucket's default storage class
+	// and does not inherit the storage class of the source object. For more
+	// information, see [Setting the default storage class for a bucket]in the Amazon S3 User Guide. A storage class that you specify
+	// on the request takes precedence over the bucket default. The STANDARD storage
+	// class provides high durability and high availability. Depending on performance
+	// needs, you can specify a different Storage Class.
 	//
-	//   - Directory buckets - For directory buckets, only the S3 Express One Zone
-	//   storage class is supported to store newly created objects. Unsupported storage
-	//   class values won't write a destination object and will respond with the HTTP
-	//   status code 400 Bad Request .
+	//   - Directory buckets - Directory buckets only support EXPRESS_ONEZONE (the S3
+	//   Express One Zone storage class) in Availability Zones and ONEZONE_IA (the S3
+	//   One Zone-Infrequent Access storage class) in Dedicated Local Zones. Unsupported
+	//   storage class values won't write a destination object and will respond with the
+	//   HTTP status code 400 Bad Request .
 	//
 	//   - Amazon S3 on Outposts - S3 on Outposts only uses the OUTPOSTS Storage Class.
 	//
@@ -630,6 +815,7 @@ type CopyObjectInput struct {
 	//
 	// [Storage Classes]: https://docs.aws.amazon.com/AmazonS3/latest/dev/storage-class-intro.html
 	// [RestoreObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
+	// [Setting the default storage class for a bucket]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-default-storage-class.html
 	// [Copying Objects]: https://docs.aws.amazon.com/AmazonS3/latest/dev/CopyingObjectsExamples.html
 	// [S3 Intelligent-Tiering access tier]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html#intel-tiering-tier-definition
 	StorageClass types.StorageClass
@@ -733,6 +919,152 @@ type CopyObjectInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyObjectInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyObjectRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyObjectInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ACL != "" {
+		s.WriteString(schemas.CopyObjectRequest_ACL, string(v.ACL))
+	}
+	if v.AnnotationDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_AnnotationDirective, string(v.AnnotationDirective))
+	}
+	if v.BucketKeyEnabled != nil {
+		s.WriteBool(schemas.CopyObjectRequest_BucketKeyEnabled, *v.BucketKeyEnabled)
+	}
+	if v.CacheControl != nil {
+		s.WriteString(schemas.CopyObjectRequest_CacheControl, *v.CacheControl)
+	}
+	if v.ChecksumAlgorithm != "" {
+		s.WriteString(schemas.CopyObjectRequest_ChecksumAlgorithm, string(v.ChecksumAlgorithm))
+	}
+	if v.ContentDisposition != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentDisposition, *v.ContentDisposition)
+	}
+	if v.ContentEncoding != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentEncoding, *v.ContentEncoding)
+	}
+	if v.ContentLanguage != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentLanguage, *v.ContentLanguage)
+	}
+	if v.ContentType != nil {
+		s.WriteString(schemas.CopyObjectRequest_ContentType, *v.ContentType)
+	}
+	if v.CopySource != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySource, *v.CopySource)
+	}
+	if v.CopySourceIfMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceIfMatch, *v.CopySourceIfMatch)
+	}
+	if v.CopySourceIfModifiedSince != nil {
+		s.WriteTime(schemas.CopyObjectRequest_CopySourceIfModifiedSince, *v.CopySourceIfModifiedSince)
+	}
+	if v.CopySourceIfNoneMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceIfNoneMatch, *v.CopySourceIfNoneMatch)
+	}
+	if v.CopySourceIfUnmodifiedSince != nil {
+		s.WriteTime(schemas.CopyObjectRequest_CopySourceIfUnmodifiedSince, *v.CopySourceIfUnmodifiedSince)
+	}
+	if v.CopySourceSSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerAlgorithm, *v.CopySourceSSECustomerAlgorithm)
+	}
+	if v.CopySourceSSECustomerKey != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerKey, *v.CopySourceSSECustomerKey)
+	}
+	if v.CopySourceSSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectRequest_CopySourceSSECustomerKeyMD5, *v.CopySourceSSECustomerKeyMD5)
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.CopyObjectRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.ExpectedSourceBucketOwner != nil {
+		s.WriteString(schemas.CopyObjectRequest_ExpectedSourceBucketOwner, *v.ExpectedSourceBucketOwner)
+	}
+	if v.Expires != nil {
+		s.WriteTime(schemas.CopyObjectRequest_Expires, *v.Expires)
+	}
+	if v.GrantFullControl != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantFullControl, *v.GrantFullControl)
+	}
+	if v.GrantRead != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantRead, *v.GrantRead)
+	}
+	if v.GrantReadACP != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantReadACP, *v.GrantReadACP)
+	}
+	if v.GrantWriteACP != nil {
+		s.WriteString(schemas.CopyObjectRequest_GrantWriteACP, *v.GrantWriteACP)
+	}
+	if v.IfMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_IfMatch, *v.IfMatch)
+	}
+	if v.IfNoneMatch != nil {
+		s.WriteString(schemas.CopyObjectRequest_IfNoneMatch, *v.IfNoneMatch)
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.CopyObjectRequest_Key, *v.Key)
+	}
+	if v.Metadata != nil {
+		serializeMetadata(s, schemas.CopyObjectRequest_Metadata, v.Metadata)
+	}
+	if v.MetadataDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_MetadataDirective, string(v.MetadataDirective))
+	}
+	if v.ObjectLockEventHold != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockEventHold, string(v.ObjectLockEventHold))
+	}
+	if v.ObjectLockEventHoldDurationDays != nil {
+		s.WriteInt32(schemas.CopyObjectRequest_ObjectLockEventHoldDurationDays, *v.ObjectLockEventHoldDurationDays)
+	}
+	if v.ObjectLockEventHoldDurationYears != nil {
+		s.WriteInt32(schemas.CopyObjectRequest_ObjectLockEventHoldDurationYears, *v.ObjectLockEventHoldDurationYears)
+	}
+	if v.ObjectLockLegalHoldStatus != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockLegalHoldStatus, string(v.ObjectLockLegalHoldStatus))
+	}
+	if v.ObjectLockMode != "" {
+		s.WriteString(schemas.CopyObjectRequest_ObjectLockMode, string(v.ObjectLockMode))
+	}
+	if v.ObjectLockRetainUntilDate != nil {
+		s.WriteTime(schemas.CopyObjectRequest_ObjectLockRetainUntilDate, *v.ObjectLockRetainUntilDate)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.CopyObjectRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKey != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerKey, *v.SSECustomerKey)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.SSEKMSEncryptionContext != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSEKMSEncryptionContext, *v.SSEKMSEncryptionContext)
+	}
+	if v.SSEKMSKeyId != nil {
+		s.WriteString(schemas.CopyObjectRequest_SSEKMSKeyId, *v.SSEKMSKeyId)
+	}
+	if v.ServerSideEncryption != "" {
+		s.WriteString(schemas.CopyObjectRequest_ServerSideEncryption, string(v.ServerSideEncryption))
+	}
+	if v.StorageClass != "" {
+		s.WriteString(schemas.CopyObjectRequest_StorageClass, string(v.StorageClass))
+	}
+	if v.Tagging != nil {
+		s.WriteString(schemas.CopyObjectRequest_Tagging, *v.Tagging)
+	}
+	if v.TaggingDirective != "" {
+		s.WriteString(schemas.CopyObjectRequest_TaggingDirective, string(v.TaggingDirective))
+	}
+	if v.WebsiteRedirectLocation != nil {
+		s.WriteString(schemas.CopyObjectRequest_WebsiteRedirectLocation, *v.WebsiteRedirectLocation)
+	}
+}
 func (in *CopyObjectInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -745,8 +1077,6 @@ type CopyObjectOutput struct {
 
 	// Indicates whether the copied object uses an S3 Bucket Key for server-side
 	// encryption with Key Management Service (KMS) keys (SSE-KMS).
-	//
-	// This functionality is not supported for directory buckets.
 	BucketKeyEnabled *bool
 
 	// Container for all response elements.
@@ -760,13 +1090,18 @@ type CopyObjectOutput struct {
 
 	// If the object expiration is configured, the response includes this header.
 	//
-	// This functionality is not supported for directory buckets.
+	// Object expiration information is not returned in directory buckets and this
+	// header returns the value " NotImplemented " in all responses for directory
+	// buckets.
 	Expiration *string
 
 	// If present, indicates that the requester was successfully charged for the
-	// request.
+	// request. For more information, see [Using Requester Pays buckets for storage transfers and usage]in the Amazon Simple Storage Service user
+	// guide.
 	//
 	// This functionality is not supported for directory buckets.
+	//
+	// [Using Requester Pays buckets for storage transfers and usage]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html
 	RequestCharged types.RequestCharged
 
 	// If server-side encryption with a customer-provided encryption key was
@@ -784,23 +1119,18 @@ type CopyObjectOutput struct {
 	SSECustomerKeyMD5 *string
 
 	// If present, indicates the Amazon Web Services KMS Encryption Context to use for
-	// object encryption. The value of this header is a base64-encoded UTF-8 string
+	// object encryption. The value of this header is a Base64 encoded UTF-8 string
 	// holding JSON with the encryption context key-value pairs.
-	//
-	// This functionality is not supported for directory buckets.
 	SSEKMSEncryptionContext *string
 
-	// If present, indicates the ID of the Key Management Service (KMS) symmetric
-	// encryption customer managed key that was used for the object.
-	//
-	// This functionality is not supported for directory buckets.
+	// If present, indicates the ID of the KMS key that was used for object encryption.
 	SSEKMSKeyId *string
 
 	// The server-side encryption algorithm used when you store this object in Amazon
-	// S3 (for example, AES256 , aws:kms , aws:kms:dsse ).
+	// S3 or Amazon FSx.
 	//
-	// For directory buckets, only server-side encryption with Amazon S3 managed keys
-	// (SSE-S3) ( AES256 ) is supported.
+	// When accessing data stored in Amazon FSx file systems using S3 access points,
+	// the only valid server side encryption option is aws:fsx .
 	ServerSideEncryption types.ServerSideEncryption
 
 	// Version ID of the newly created copy.
@@ -814,83 +1144,127 @@ type CopyObjectOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyObjectOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyObjectOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyObjectOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BucketKeyEnabled != nil {
+		s.WriteBool(schemas.CopyObjectOutput_BucketKeyEnabled, *v.BucketKeyEnabled)
+	}
+	if v.CopyObjectResult != nil {
+		s.WriteStruct(schemas.CopyObjectOutput_CopyObjectResult)
+		v.CopyObjectResult.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.CopySourceVersionId != nil {
+		s.WriteString(schemas.CopyObjectOutput_CopySourceVersionId, *v.CopySourceVersionId)
+	}
+	if v.Expiration != nil {
+		s.WriteString(schemas.CopyObjectOutput_Expiration, *v.Expiration)
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.CopyObjectOutput_RequestCharged, string(v.RequestCharged))
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.SSEKMSEncryptionContext != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSEKMSEncryptionContext, *v.SSEKMSEncryptionContext)
+	}
+	if v.SSEKMSKeyId != nil {
+		s.WriteString(schemas.CopyObjectOutput_SSEKMSKeyId, *v.SSEKMSKeyId)
+	}
+	if v.ServerSideEncryption != "" {
+		s.WriteString(schemas.CopyObjectOutput_ServerSideEncryption, string(v.ServerSideEncryption))
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.CopyObjectOutput_VersionId, *v.VersionId)
+	}
+}
+func (v *CopyObjectOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopyObjectOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopyObjectOutput_BucketKeyEnabled:
+			v.BucketKeyEnabled = new(bool)
+			return d.ReadBool(schemas.CopyObjectOutput_BucketKeyEnabled, v.BucketKeyEnabled)
+		case schemas.CopyObjectOutput_CopyObjectResult:
+			v.CopyObjectResult = &types.CopyObjectResult{}
+			return v.CopyObjectResult.Deserialize(d)
+		case schemas.CopyObjectOutput_CopySourceVersionId:
+			v.CopySourceVersionId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_CopySourceVersionId, v.CopySourceVersionId)
+		case schemas.CopyObjectOutput_Expiration:
+			v.Expiration = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_Expiration, v.Expiration)
+		case schemas.CopyObjectOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.CopyObjectOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		case schemas.CopyObjectOutput_SSECustomerAlgorithm:
+			v.SSECustomerAlgorithm = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSECustomerAlgorithm, v.SSECustomerAlgorithm)
+		case schemas.CopyObjectOutput_SSECustomerKeyMD5:
+			v.SSECustomerKeyMD5 = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSECustomerKeyMD5, v.SSECustomerKeyMD5)
+		case schemas.CopyObjectOutput_SSEKMSEncryptionContext:
+			v.SSEKMSEncryptionContext = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSEKMSEncryptionContext, v.SSEKMSEncryptionContext)
+		case schemas.CopyObjectOutput_SSEKMSKeyId:
+			v.SSEKMSKeyId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_SSEKMSKeyId, v.SSEKMSKeyId)
+		case schemas.CopyObjectOutput_ServerSideEncryption:
+			var ev string
+			if err := d.ReadString(schemas.CopyObjectOutput_ServerSideEncryption, &ev); err != nil {
+				return err
+			}
+			v.ServerSideEncryption = types.ServerSideEncryption(ev)
+			return nil
+		case schemas.CopyObjectOutput_VersionId:
+			v.VersionId = new(string)
+			return d.ReadString(schemas.CopyObjectOutput_VersionId, v.VersionId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyObject, schemas.CopyObjectRequest, schemas.CopyObjectOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpCopyObject{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyObject, schemas.CopyObjectRequest, schemas.CopyObjectOutput), output: &CopyObjectOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpCopyObject{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CopyObject"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
 		return err
 	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
 	if err = addIsExpressUserAgent(stack); err != nil {
+		return err
+	}
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpCopyObjectValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCopyObject(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addCopyObjectUpdateEndpoint(stack, options); err != nil {
@@ -908,6 +1282,9 @@ func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, opti
 	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -915,6 +1292,9 @@ func (c *Client) addOperationCopyObjectMiddlewares(stack *middleware.Stack, opti
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -925,14 +1305,6 @@ func (v *CopyObjectInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opCopyObject(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CopyObject",
-	}
 }
 
 // getCopyObjectBucketMember returns a pointer to string denoting a provided

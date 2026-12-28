@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Enables or modifies the block public access for snapshots setting at the
@@ -18,9 +17,14 @@ import (
 // shared are either treated as private or they remain publicly shared, depending
 // on the State that you specify.
 //
-// If block public access is enabled in block-all-sharing mode, and you change the
-// mode to block-new-sharing , all snapshots that were previously publicly shared
-// are no longer treated as private and they become publicly accessible again.
+// Enabling block public access for snapshots in block all sharing mode does not
+// change the permissions for snapshots that are already publicly shared. Instead,
+// it prevents these snapshots from be publicly visible and publicly accessible.
+// Therefore, the attributes for these snapshots still indicate that they are
+// publicly shared, even though they are not publicly available.
+//
+// If you later disable block public access or change the mode to block new
+// sharing, these snapshots will become publicly available again.
 //
 // For more information, see [Block public access for snapshots] in the Amazon EBS User Guide.
 //
@@ -50,12 +54,6 @@ type EnableSnapshotBlockPublicAccessInput struct {
 	//   Additionally, snapshots that are already publicly shared are treated as private
 	//   and they are no longer publicly available.
 	//
-	// If you enable block public access for snapshots in block-all-sharing mode, it
-	//   does not change the permissions for snapshots that are already publicly shared.
-	//   Instead, it prevents these snapshots from be publicly visible and publicly
-	//   accessible. Therefore, the attributes for these snapshots still indicate that
-	//   they are publicly shared, even though they are not publicly available.
-	//
 	//   - block-new-sharing - Prevents only new public sharing of snapshots in the
 	//   Region. Users in the account will no longer be able to request new public
 	//   sharing. However, snapshots that are already publicly shared, remain publicly
@@ -75,6 +73,21 @@ type EnableSnapshotBlockPublicAccessInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableSnapshotBlockPublicAccessInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableSnapshotBlockPublicAccessRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableSnapshotBlockPublicAccessInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableSnapshotBlockPublicAccessRequest_DryRun, *v.DryRun)
+	}
+	if v.State != "" {
+		s.WriteString(schemas.EnableSnapshotBlockPublicAccessRequest_State, string(v.State))
+	}
+}
+
 type EnableSnapshotBlockPublicAccessOutput struct {
 
 	// The state of block public access for snapshots for the account and Region.
@@ -87,74 +100,52 @@ type EnableSnapshotBlockPublicAccessOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableSnapshotBlockPublicAccessOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableSnapshotBlockPublicAccessResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableSnapshotBlockPublicAccessOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.State != "" {
+		s.WriteString(schemas.EnableSnapshotBlockPublicAccessResult_State, string(v.State))
+	}
+}
+func (v *EnableSnapshotBlockPublicAccessOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableSnapshotBlockPublicAccessResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableSnapshotBlockPublicAccessResult_State:
+			var ev string
+			if err := d.ReadString(schemas.EnableSnapshotBlockPublicAccessResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SnapshotBlockPublicAccessState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableSnapshotBlockPublicAccessMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableSnapshotBlockPublicAccess, schemas.EnableSnapshotBlockPublicAccessRequest, schemas.EnableSnapshotBlockPublicAccessResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableSnapshotBlockPublicAccess{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableSnapshotBlockPublicAccess, schemas.EnableSnapshotBlockPublicAccessRequest, schemas.EnableSnapshotBlockPublicAccessResult), output: &EnableSnapshotBlockPublicAccessOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableSnapshotBlockPublicAccess{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "EnableSnapshotBlockPublicAccess"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpEnableSnapshotBlockPublicAccessValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opEnableSnapshotBlockPublicAccess(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -169,13 +160,8 @@ func (c *Client) addOperationEnableSnapshotBlockPublicAccessMiddlewares(stack *m
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opEnableSnapshotBlockPublicAccess(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "EnableSnapshotBlockPublicAccess",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

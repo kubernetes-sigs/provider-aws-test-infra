@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Modifies the recovery behavior of your instance to disable simplified automatic
@@ -16,7 +15,11 @@ import (
 // not enable simplified automatic recovery for an unsupported instance type. For
 // more information, see [Simplified automatic recovery].
 //
+// Modifies the reboot migration behavior during a user-initiated reboot of an
+// instance that has a pending system-reboot event. For more information, see [Enable or disable reboot migration].
+//
 // [Simplified automatic recovery]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html#instance-configuration-recovery
+// [Enable or disable reboot migration]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/schedevents_actions_reboot.html#reboot-migration
 func (c *Client) ModifyInstanceMaintenanceOptions(ctx context.Context, params *ModifyInstanceMaintenanceOptionsInput, optFns ...func(*Options)) (*ModifyInstanceMaintenanceOptionsOutput, error) {
 	if params == nil {
 		params = &ModifyInstanceMaintenanceOptionsInput{}
@@ -48,7 +51,44 @@ type ModifyInstanceMaintenanceOptionsInput struct {
 	// UnauthorizedOperation .
 	DryRun *bool
 
+	// Specifies whether to attempt reboot migration during a user-initiated reboot of
+	// an instance that has a scheduled system-reboot event:
+	//
+	//   - default - Amazon EC2 attempts to migrate the instance to new hardware
+	//   (reboot migration). If successful, the system-reboot event is cleared. If
+	//   unsuccessful, an in-place reboot occurs and the event remains scheduled.
+	//
+	//   - disabled - Amazon EC2 keeps the instance on the same hardware (in-place
+	//   reboot). The system-reboot event remains scheduled.
+	//
+	// This setting only applies to supported instances that have a scheduled reboot
+	// event. For more information, see [Enable or disable reboot migration]in the Amazon EC2 User Guide.
+	//
+	// [Enable or disable reboot migration]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/schedevents_actions_reboot.html#reboot-migration
+	RebootMigration types.InstanceRebootMigrationState
+
 	noSmithyDocumentSerde
+}
+
+func (v *ModifyInstanceMaintenanceOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMaintenanceOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMaintenanceOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoRecovery != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_AutoRecovery, string(v.AutoRecovery))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceMaintenanceOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_InstanceId, *v.InstanceId)
+	}
+	if v.RebootMigration != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_RebootMigration, string(v.RebootMigration))
+	}
 }
 
 type ModifyInstanceMaintenanceOptionsOutput struct {
@@ -60,80 +100,90 @@ type ModifyInstanceMaintenanceOptionsOutput struct {
 	// The ID of the instance.
 	InstanceId *string
 
+	// Specifies whether to attempt reboot migration during a user-initiated reboot of
+	// an instance that has a scheduled system-reboot event:
+	//
+	//   - default - Amazon EC2 attempts to migrate the instance to new hardware
+	//   (reboot migration). If successful, the system-reboot event is cleared. If
+	//   unsuccessful, an in-place reboot occurs and the event remains scheduled.
+	//
+	//   - disabled - Amazon EC2 keeps the instance on the same hardware (in-place
+	//   reboot). The system-reboot event remains scheduled.
+	//
+	// This setting only applies to supported instances that have a scheduled reboot
+	// event. For more information, see [Enable or disable reboot migration]in the Amazon EC2 User Guide.
+	//
+	// [Enable or disable reboot migration]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/schedevents_actions_reboot.html#reboot-migration
+	RebootMigration types.InstanceRebootMigrationState
+
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
 
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceMaintenanceOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMaintenanceOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMaintenanceOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoRecovery != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery, string(v.AutoRecovery))
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId, *v.InstanceId)
+	}
+	if v.RebootMigration != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration, string(v.RebootMigration))
+	}
+}
+func (v *ModifyInstanceMaintenanceOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceMaintenanceOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery, &ev); err != nil {
+				return err
+			}
+			v.AutoRecovery = types.InstanceAutoRecoveryState(ev)
+			return nil
+		case schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId, v.InstanceId)
+		case schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration, &ev); err != nil {
+				return err
+			}
+			v.RebootMigration = types.InstanceRebootMigrationState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceMaintenanceOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMaintenanceOptions, schemas.ModifyInstanceMaintenanceOptionsRequest, schemas.ModifyInstanceMaintenanceOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceMaintenanceOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMaintenanceOptions, schemas.ModifyInstanceMaintenanceOptionsRequest, schemas.ModifyInstanceMaintenanceOptionsResult), output: &ModifyInstanceMaintenanceOptionsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceMaintenanceOptions{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ModifyInstanceMaintenanceOptions"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpModifyInstanceMaintenanceOptionsValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opModifyInstanceMaintenanceOptions(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -148,13 +198,8 @@ func (c *Client) addOperationModifyInstanceMaintenanceOptionsMiddlewares(stack *
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opModifyInstanceMaintenanceOptions(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ModifyInstanceMaintenanceOptions",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

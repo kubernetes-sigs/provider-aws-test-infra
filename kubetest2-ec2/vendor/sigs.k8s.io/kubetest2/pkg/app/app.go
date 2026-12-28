@@ -17,10 +17,12 @@ limitations under the License.
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"k8s.io/klog/v2"
@@ -73,7 +75,7 @@ func RealMain(opts types.Options, d types.Deployer, tester types.Tester) (result
 		return err
 	}
 
-	if err := writeVersionToMetadataJSON(d); err != nil {
+	if err := writeVersionToMetadataJSON(d, opts.Metadata()); err != nil {
 		return err
 	}
 
@@ -86,28 +88,20 @@ func RealMain(opts types.Options, d types.Deployer, tester types.Tester) (result
 	}
 	writer := metadata.NewWriter("kubetest2", junitRunner)
 
-	done := make(chan bool)
-	defer func() { done <- true }()
-	go func() {
-		c := make(chan os.Signal, 1)
-		signal.Notify(c, os.Interrupt, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	normalExit := make(chan struct{})
+	defer func() {
+		close(normalExit)
+		cancel()
+	}()
 
-		// catch interrupt signals and gracefully attempt to clean up
-		for {
-			select {
-			case <-c:
-				if opts.ShouldUp() || opts.ShouldTest() {
-					if opts.ShouldDown() {
-						klog.Info("Captured ^C, gracefully attempting to cleanup resources..")
-						if err := writer.WrapStep("Down", d.Down); err != nil {
-							result = err
-						}
-					}
-					os.Exit(0)
-				}
-			case <-done:
-				return
-			}
+	go func() {
+		<-ctx.Done()
+		select {
+		case <-normalExit:
+			// Normal exit, do nothing
+		default:
+			klog.Info("Captured interrupt, gracefully attempting to cleanup resources..")
 		}
 	}()
 
@@ -125,9 +119,23 @@ func RealMain(opts types.Options, d types.Deployer, tester types.Tester) (result
 		if err := junitRunner.Close(); err != nil && result == nil {
 			result = err
 		}
+		// If the deployer has an Finish func, run it
+		if dWithFinish, ok := d.(types.DeployerWithFinish); ok {
+			if err := dWithFinish.Finish(); err != nil {
+				result = err
+			}
+		}
 	}()
 
 	klog.Infof("ID for this run: %q", opts.RunID())
+
+	// If the deployer has an initialization routine, run it
+	if dWithInit, ok := d.(types.DeployerWithInit); ok {
+		if err := dWithInit.Init(); err != nil {
+			// we do not continue to up / test etc. if initialization fails
+			return err
+		}
+	}
 
 	// build if specified
 	if opts.ShouldBuild() {
@@ -158,37 +166,56 @@ func RealMain(opts types.Options, d types.Deployer, tester types.Tester) (result
 		}
 	}
 
+	// build common environment for pre-test-cmd, post-test-cmd and testers
+	envsForTester := os.Environ()
+	// We expose both ARTIFACTS and KUBETEST2_RUN_DIR so we can more granular about caching vs output in future.
+	// also add run_dir to $PATH for locally built binaries
+	updatedPath := opts.RunDir() + string(filepath.ListSeparator) + os.Getenv("PATH")
+	envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "PATH", updatedPath))
+	envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "ARTIFACTS", artifacts.BaseDir()))
+	envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBETEST2_RUN_DIR", opts.RunDir()))
+	envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBETEST2_RUN_ID", opts.RunID()))
+	// If the deployer provides a kubeconfig pass it to the tester
+	// else assumes that it is handled offline by default methods like
+	// ~/.kube/config
+	if dWithKubeconfig, ok := d.(types.DeployerWithKubeconfig); ok {
+		if kconfig, err := dWithKubeconfig.Kubeconfig(); err == nil {
+			envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBECONFIG", kconfig))
+		}
+	}
+
+	// run pre-test-cmd if specified, after deployer up but before tester
+	if len(opts.PreTestCmd()) > 0 {
+		preTestArgs := expandEnv(opts.PreTestCmd())
+		klog.Infof("Running pre-test-cmd: %v", preTestArgs)
+		preTest := exec.CommandContext(ctx, preTestArgs[0], preTestArgs[1:]...)
+		exec.InheritOutput(preTest)
+		preTest.SetEnv(envsForTester...)
+		if err := writer.WrapStep("PreTestCmd", preTest.Run); err != nil {
+			return err
+		}
+	}
+
+	var postTestErr, testErr error
 	// and finally test, if a test was specified
 	if opts.ShouldTest() {
-		test := exec.Command(tester.TesterPath, tester.TesterArgs...)
+		test := exec.CommandContext(ctx, tester.TesterPath, tester.TesterArgs...)
 		exec.InheritOutput(test)
-
-		envsForTester := os.Environ()
-		// We expose both ARIFACTS and KUBETEST2_RUN_DIR so we can more granular about caching vs output in future.
-		// also add run_dir to $PATH for locally built binaries
-		updatedPath := opts.RunDir() + string(filepath.ListSeparator) + os.Getenv("PATH")
-		envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "PATH", updatedPath))
-		envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "ARTIFACTS", artifacts.BaseDir()))
-		envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBETEST2_RUN_DIR", opts.RunDir()))
-		envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBETEST2_RUN_ID", opts.RunID()))
-		// If the deployer provides a kubeconfig pass it to the tester
-		// else assumes that it is handled offline by default methods like
-		// ~/.kube/config
-		if dWithKubeconfig, ok := d.(types.DeployerWithKubeconfig); ok {
-			if kconfig, err := dWithKubeconfig.Kubeconfig(); err == nil {
-				envsForTester = append(envsForTester, fmt.Sprintf("%s=%s", "KUBECONFIG", kconfig))
-			}
-
-		}
 		test.SetEnv(envsForTester...)
 
-		var testErr error
 		if !opts.SkipTestJUnitReport() {
 			testErr = writer.WrapStep("Test", test.Run)
 		} else {
 			testErr = test.Run()
 		}
+	}
 
+	// run post-test-cmd if specified, after the tester
+	if err := runPostTestCmd(ctx, opts.PostTestCmd(), envsForTester, writer); err != nil {
+		postTestErr = err
+	}
+
+	if opts.ShouldTest() {
 		if dWithPostTester, ok := d.(types.DeployerWithPostTester); ok {
 			if err := dWithPostTester.PostTest(testErr); err != nil {
 				return err
@@ -199,10 +226,10 @@ func RealMain(opts types.Options, d types.Deployer, tester types.Tester) (result
 		}
 	}
 
-	return nil
+	return postTestErr
 }
 
-func writeVersionToMetadataJSON(d types.Deployer) error {
+func writeVersionToMetadataJSON(d types.Deployer, extra map[string]string) error {
 	// setup the json metadata writer
 	metadataJSON, err := os.Create(
 		filepath.Join(artifacts.BaseDir(), "metadata.json"),
@@ -225,6 +252,12 @@ func writeVersionToMetadataJSON(d types.Deployer) error {
 		}
 	}
 
+	for k, v := range extra {
+		if err := meta.Add(k, v); err != nil {
+			return err
+		}
+	}
+
 	if err := meta.Write(metadataJSON); err != nil {
 		return err
 	}
@@ -232,8 +265,33 @@ func writeVersionToMetadataJSON(d types.Deployer) error {
 	if err := metadataJSON.Sync(); err != nil {
 		return err
 	}
-	if err := metadataJSON.Close(); err != nil {
-		return err
+	return metadataJSON.Close()
+}
+
+// expandEnv expands environment variables in each argument,
+// matching the behavior of kubetest2-tester-exec.
+func expandEnv(args []string) []string {
+	expandedArgs := make([]string, len(args))
+	for i, arg := range args {
+		if strings.Contains(arg, `\$`) {
+			expandedArgs[i] = strings.ReplaceAll(arg, `\$`, `$`)
+		} else {
+			expandedArgs[i] = os.ExpandEnv(arg)
+		}
+	}
+	return expandedArgs
+}
+
+func runPostTestCmd(ctx context.Context, postTestCmd []string, envs []string, writer *metadata.Writer) error {
+	if len(postTestCmd) > 0 {
+		postTestArgs := expandEnv(postTestCmd)
+		klog.Infof("Running post-test-cmd: %v", postTestArgs)
+		postTest := exec.CommandContext(ctx, postTestArgs[0], postTestArgs[1:]...)
+		exec.InheritOutput(postTest)
+		postTest.SetEnv(envs...)
+		if err := writer.WrapStep("PostTestCmd", postTest.Run); err != nil {
+			return err
+		}
 	}
 	return nil
 }

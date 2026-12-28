@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"strconv"
 	"time"
@@ -26,6 +25,10 @@ import (
 // which can affect performance. We recommend that you use pagination to ensure
 // that the operation returns quickly and successfully.
 //
+// The response includes SQL license exemption status information for instances
+// registered with the SQL LE service, providing visibility into license exemption
+// configuration and status.
+//
 // If you specify an instance ID that is not valid, an error is returned. If you
 // specify an instance that you do not own, it is not included in the output.
 //
@@ -38,12 +41,19 @@ import (
 // describe instances and specify only instance IDs that are in an unaffected zone,
 // the call works normally.
 //
+// The Amazon EC2 API follows an eventual consistency model. This means that the
+// result of an API command you run that creates or modifies resources might not be
+// immediately available to all subsequent commands you run. For guidance on how to
+// manage eventual consistency, see [Eventual consistency in the Amazon EC2 API]in the Amazon EC2 Developer Guide.
+//
 // We strongly recommend using only paginated requests. Unpaginated requests are
 // susceptible to throttling and timeouts.
 //
 // The order of the elements in the response, including those within nested
 // structures, might vary. Applications should not assume the elements appear in a
 // particular order.
+//
+// [Eventual consistency in the Amazon EC2 API]: https://docs.aws.amazon.com/ec2/latest/devguide/eventual-consistency.html
 func (c *Client) DescribeInstances(ctx context.Context, params *DescribeInstancesInput, optFns ...func(*Options)) (*DescribeInstancesOutput, error) {
 	if params == nil {
 		params = &DescribeInstancesInput{}
@@ -61,7 +71,7 @@ func (c *Client) DescribeInstances(ctx context.Context, params *DescribeInstance
 
 type DescribeInstancesInput struct {
 
-	// Checks whether you have the required permissions for the action, without
+	// Checks whether you have the required permissions for the operation, without
 	// actually making the request, and provides an error response. If you have the
 	// required permissions, the error response is DryRunOperation . Otherwise, it is
 	// UnauthorizedOperation .
@@ -75,6 +85,8 @@ type DescribeInstancesInput struct {
 	//   - architecture - The instance architecture ( i386 | x86_64 | arm64 ).
 	//
 	//   - availability-zone - The Availability Zone of the instance.
+	//
+	//   - availability-zone-id - The ID of the Availability Zone of the instance.
 	//
 	//   - block-device-mapping.attach-time - The attach time for an EBS volume mapped
 	//   to the instance, for example, 2022-09-15T17:15:20.000Z .
@@ -139,9 +151,6 @@ type DescribeInstancesInput struct {
 	//
 	//   - iam-instance-profile.id - The instance profile associated with the instance.
 	//   Specified as an ID.
-	//
-	//   - iam-instance-profile.name - The instance profile associated with the
-	//   instance. Specified as an name.
 	//
 	//   - image-id - The ID of the image used to launch the instance.
 	//
@@ -313,6 +322,13 @@ type DescribeInstancesInput struct {
 	//
 	//   - network-interface.network-interface-id - The ID of the network interface.
 	//
+	//   - network-interface.operator.managed - A Boolean that indicates whether the
+	//   instance has a managed network interface.
+	//
+	//   - network-interface.operator.principal - The principal that manages the
+	//   network interface. Only valid for instances with managed network interfaces,
+	//   where managed is true .
+	//
 	//   - network-interface.outpost-arn - The ARN of the Outpost.
 	//
 	//   - network-interface.owner-id - The ID of the owner of the network interface.
@@ -347,6 +363,15 @@ type DescribeInstancesInput struct {
 	//
 	//   - network-interface.vpc-id - The ID of the VPC for the network interface.
 	//
+	//   - network-performance-options.bandwidth-weighting - Where the performance
+	//   boost is applied, if applicable. Valid values: default , vpc-1 , ebs-1 .
+	//
+	//   - operator.managed - A Boolean that indicates whether this is a managed
+	//   instance.
+	//
+	//   - operator.principal - The principal that manages the instance. Only valid for
+	//   managed instances, where managed is true .
+	//
 	//   - outpost-arn - The Amazon Resource Name (ARN) of the Outpost.
 	//
 	//   - owner-id - The Amazon Web Services account ID of the instance owner.
@@ -359,13 +384,13 @@ type DescribeInstancesInput struct {
 	//
 	//   - platform-details - The platform ( Linux/UNIX | Red Hat BYOL Linux | Red Hat
 	//   Enterprise Linux | Red Hat Enterprise Linux with HA | Red Hat Enterprise
-	//   Linux with SQL Server Standard and HA | Red Hat Enterprise Linux with SQL
-	//   Server Enterprise and HA | Red Hat Enterprise Linux with SQL Server Standard |
-	//   Red Hat Enterprise Linux with SQL Server Web | Red Hat Enterprise Linux with
-	//   SQL Server Enterprise | SQL Server Enterprise | SQL Server Standard | SQL
-	//   Server Web | SUSE Linux | Ubuntu Pro | Windows | Windows BYOL | Windows with
-	//   SQL Server Enterprise | Windows with SQL Server Standard | Windows with SQL
-	//   Server Web ).
+	//   Linux with High Availability | Red Hat Enterprise Linux with SQL Server
+	//   Standard and HA | Red Hat Enterprise Linux with SQL Server Enterprise and HA |
+	//   Red Hat Enterprise Linux with SQL Server Standard | Red Hat Enterprise Linux
+	//   with SQL Server Web | Red Hat Enterprise Linux with SQL Server Enterprise |
+	//   SQL Server Enterprise | SQL Server Standard | SQL Server Web | SUSE Linux |
+	//   Ubuntu Pro | Windows | Windows BYOL | Windows with SQL Server Enterprise |
+	//   Windows with SQL Server Standard | Windows with SQL Server Web ).
 	//
 	//   - private-dns-name - The private IPv4 DNS name of the instance.
 	//
@@ -457,6 +482,11 @@ type DescribeInstancesInput struct {
 	//   - vpc-id - The ID of the VPC that the instance is running in.
 	Filters []types.Filter
 
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
+
 	// The instance IDs.
 	//
 	// Default: Describes all your instances.
@@ -479,6 +509,33 @@ type DescribeInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstancesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeInstancesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstancesRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstancesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstancesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstancesOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -494,71 +551,50 @@ type DescribeInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstancesResult_NextToken, *v.NextToken)
+	}
+	if v.Reservations != nil {
+		serializeReservationList(s, schemas.DescribeInstancesResult_Reservations, v.Reservations)
+	}
+}
+func (v *DescribeInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstancesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstancesResult_NextToken, v.NextToken)
+		case schemas.DescribeInstancesResult_Reservations:
+			return deserializeReservationList(d, schemas.DescribeInstancesResult_Reservations, &v.Reservations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstances, schemas.DescribeInstancesRequest, schemas.DescribeInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstances, schemas.DescribeInstancesRequest, schemas.DescribeInstancesResult), output: &DescribeInstancesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstances{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeInstances"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeInstances(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -571,6 +607,9 @@ func (c *Client) addOperationDescribeInstancesMiddlewares(stack *middleware.Stac
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -762,6 +801,9 @@ func instanceExistsStateRetryable(ctx context.Context, input *DescribeInstancesI
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -938,7 +980,11 @@ func instanceRunningStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "running"
@@ -969,7 +1015,11 @@ func instanceRunningStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "shutting-down"
@@ -1000,7 +1050,11 @@ func instanceRunningStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "terminated"
@@ -1031,7 +1085,11 @@ func instanceRunningStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "stopping"
@@ -1060,6 +1118,9 @@ func instanceRunningStateRetryable(ctx context.Context, input *DescribeInstances
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -1236,7 +1297,11 @@ func instanceStoppedStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "stopped"
@@ -1267,7 +1332,11 @@ func instanceStoppedStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "pending"
@@ -1298,7 +1367,11 @@ func instanceStoppedStateRetryable(ctx context.Context, input *DescribeInstances
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "terminated"
@@ -1315,6 +1388,9 @@ func instanceStoppedStateRetryable(ctx context.Context, input *DescribeInstances
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -1491,7 +1567,11 @@ func instanceTerminatedStateRetryable(ctx context.Context, input *DescribeInstan
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "terminated"
@@ -1522,7 +1602,11 @@ func instanceTerminatedStateRetryable(ctx context.Context, input *DescribeInstan
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "pending"
@@ -1553,7 +1637,11 @@ func instanceTerminatedStateRetryable(ctx context.Context, input *DescribeInstan
 		var v5 []types.InstanceStateName
 		for _, v := range v4 {
 			v6 := v.State
-			v7 := v6.Name
+			var v7 types.InstanceStateName
+			if v6 != nil {
+				v8 := v6.Name
+				v7 = v8
+			}
 			v5 = append(v5, v7)
 		}
 		expectedValue := "stopping"
@@ -1570,6 +1658,9 @@ func instanceTerminatedStateRetryable(ctx context.Context, input *DescribeInstan
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -1672,11 +1763,3 @@ type DescribeInstancesAPIClient interface {
 }
 
 var _ DescribeInstancesAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeInstances(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeInstances",
-	}
-}

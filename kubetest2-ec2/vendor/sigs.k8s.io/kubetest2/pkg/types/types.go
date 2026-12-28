@@ -62,6 +62,12 @@ type Options interface {
 	RunDir() string
 	// if this is true, kubetest2 will copy the RunDIR to ARTIFACTS
 	RundirInArtifacts() bool
+	// PostTestCmd returns a command (and args) to run after the tester
+	PostTestCmd() []string
+	// PreTestCmd returns a command (and args) to run after the deployer but before the tester
+	PreTestCmd() []string
+	// Metadata returns extra key=value pairs to record in metadata.json
+	Metadata() map[string]string
 }
 
 // Deployer defines the interface between kubetest and a deployer
@@ -121,6 +127,22 @@ type DeployerWithVersion interface {
 
 	// Version determines the version of the deployer binary
 	Version() string
+}
+
+// DeployerWithInit adds the ability to define initialization behavior
+type DeployerWithInit interface {
+	Deployer
+
+	// Init initializes the deployer. This will be called prior to any other lifecycle action.
+	Init() error
+}
+
+// DeployerWithFinish adds the ability to define finalizer behavior
+type DeployerWithFinish interface {
+	Deployer
+
+	// Finish finalizes the deployer. This will be called after any other deployer action and immediately before exit.
+	Finish() error
 }
 
 // Tester defines the "interface" between kubetest2 and a tester

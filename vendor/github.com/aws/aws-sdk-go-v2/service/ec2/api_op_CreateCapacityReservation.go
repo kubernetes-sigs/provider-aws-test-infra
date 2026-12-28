@@ -4,38 +4,36 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
-// Creates a new Capacity Reservation with the specified attributes.
+// Creates a new Capacity Reservation with the specified attributes. Capacity
+// Reservations enable you to reserve capacity for your Amazon EC2 instances in a
+// specific Availability Zone for any duration.
 //
-// Capacity Reservations enable you to reserve capacity for your Amazon EC2
-// instances in a specific Availability Zone for any duration. This gives you the
-// flexibility to selectively add capacity reservations and still get the Regional
-// RI discounts for that usage. By creating Capacity Reservations, you ensure that
-// you always have access to Amazon EC2 capacity when you need it, for as long as
-// you need it. For more information, see [Capacity Reservations]in the Amazon EC2 User Guide.
+// You can create a Capacity Reservation at any time, and you can choose when it
+// starts. You can create a Capacity Reservation for immediate use or you can
+// request a Capacity Reservation for a future date.
 //
-// Your request to create a Capacity Reservation could fail if Amazon EC2 does not
-// have sufficient capacity to fulfill the request. If your request fails due to
-// Amazon EC2 capacity constraints, either try again at a later time, try in a
-// different Availability Zone, or request a smaller capacity reservation. If your
-// application is flexible across instance types and sizes, try to create a
-// Capacity Reservation with different instance attributes.
+// For more information, see [Reserve compute capacity with On-Demand Capacity Reservations] in the Amazon EC2 User Guide.
 //
-// Your request could also fail if the requested quantity exceeds your On-Demand
-// Instance limit for the selected instance type. If your request fails due to
-// limit constraints, increase your On-Demand Instance limit for the required
-// instance type and try again. For more information about increasing your instance
-// limits, see [Amazon EC2 Service Quotas]in the Amazon EC2 User Guide.
+// Your request to create a Capacity Reservation could fail if:
+//
+//   - Amazon EC2 does not have sufficient capacity. In this case, try again at a
+//     later time, try in a different Availability Zone, or request a smaller Capacity
+//     Reservation. If your workload is flexible across instance types and sizes, try
+//     with different instance attributes.
+//
+//   - The requested quantity exceeds your On-Demand Instance quota. In this case,
+//     increase your On-Demand Instance quota for the requested instance type and try
+//     again. For more information, see [Amazon EC2 Service Quotas]in the Amazon EC2 User Guide.
 //
 // [Amazon EC2 Service Quotas]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-resource-limits.html
-// [Capacity Reservations]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html
+// [Reserve compute capacity with On-Demand Capacity Reservations]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html
 func (c *Client) CreateCapacityReservation(ctx context.Context, params *CreateCapacityReservationInput, optFns ...func(*Options)) (*CreateCapacityReservationOutput, error) {
 	if params == nil {
 		params = &CreateCapacityReservationInput{}
@@ -55,6 +53,11 @@ type CreateCapacityReservationInput struct {
 
 	// The number of instances for which to reserve capacity.
 	//
+	// You can request future-dated Capacity Reservations for an instance count with a
+	// minimum of 32 vCPUs. For example, if you request a future-dated Capacity
+	// Reservation for m5.xlarge instances, you must request at least 8 instances (8 *
+	// m5.xlarge = 32 vCPUs).
+	//
 	// Valid range: 1 - 1000
 	//
 	// This member is required.
@@ -65,8 +68,12 @@ type CreateCapacityReservationInput struct {
 	// This member is required.
 	InstancePlatform types.CapacityReservationInstancePlatform
 
-	// The instance type for which to reserve capacity. For more information, see [Instance types] in
-	// the Amazon EC2 User Guide.
+	// The instance type for which to reserve capacity.
+	//
+	// You can request future-dated Capacity Reservations for instance types in the C,
+	// M, R, I, T, and G instance families only.
+	//
+	// For more information, see [Instance types] in the Amazon EC2 User Guide.
 	//
 	// [Instance types]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-types.html
 	//
@@ -84,6 +91,31 @@ type CreateCapacityReservationInput struct {
 	//
 	// [Ensure Idempotency]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Run_Instance_Idempotency.html
 	ClientToken *string
+
+	// Required for future-dated Capacity Reservations only. To create a Capacity
+	// Reservation for immediate use, omit this parameter.
+	//
+	// Specify a commitment duration, in seconds, for the future-dated Capacity
+	// Reservation.
+	//
+	// The commitment duration is a minimum duration for which you commit to having
+	// the future-dated Capacity Reservation in the active state in your account after
+	// it has been delivered.
+	//
+	// For more information, see [Commitment duration].
+	//
+	// [Commitment duration]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/cr-concepts.html#cr-commitment-duration
+	CommitmentDuration *int64
+
+	// Required for future-dated Capacity Reservations only. To create a Capacity
+	// Reservation for immediate use, omit this parameter.
+	//
+	// Indicates that the requested capacity will be delivered in addition to any
+	// running instances or reserved capacity that you have in your account at the
+	// requested date and time.
+	//
+	// The only supported value is incremental .
+	DeliveryPreference types.CapacityReservationDeliveryPreference
 
 	// Checks whether you have the required permissions for the action, without
 	// actually making the request, and provides an error response. If you have the
@@ -110,6 +142,9 @@ type CreateCapacityReservationInput struct {
 	// hour from the specified time. For example, if you specify 5/31/2019, 13:30:55,
 	// the Capacity Reservation is guaranteed to end between 13:30:55 and 14:30:55 on
 	// 5/31/2019.
+	//
+	// If you are requesting a future-dated Capacity Reservation, you can't specify an
+	// end date and time that is within the commitment duration.
 	EndDate *time.Time
 
 	// Indicates the way in which the Capacity Reservation ends. A Capacity
@@ -139,19 +174,37 @@ type CreateCapacityReservationInput struct {
 	//   explicitly target the Capacity Reservation. This ensures that only permitted
 	//   instances can use the reserved capacity.
 	//
+	// If you are requesting a future-dated Capacity Reservation, you must specify
+	// targeted .
+	//
 	// Default: open
 	InstanceMatchCriteria types.InstanceMatchCriteria
 
+	// Not supported for future-dated Capacity Reservations.
+	//
 	// The Amazon Resource Name (ARN) of the Outpost on which to create the Capacity
 	// Reservation.
 	OutpostArn *string
 
+	// Not supported for future-dated Capacity Reservations.
+	//
 	// The Amazon Resource Name (ARN) of the cluster placement group in which to
 	// create the Capacity Reservation. For more information, see [Capacity Reservations for cluster placement groups]in the Amazon EC2
 	// User Guide.
 	//
 	// [Capacity Reservations for cluster placement groups]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/cr-cpg.html
 	PlacementGroupArn *string
+
+	// Required for future-dated Capacity Reservations only. To create a Capacity
+	// Reservation for immediate use, omit this parameter.
+	//
+	// The date and time at which the future-dated Capacity Reservation should become
+	// available for use, in the ISO8601 format in the UTC time zone (
+	// YYYY-MM-DDThh:mm:ss.sssZ ).
+	//
+	// You can request a future-dated Capacity Reservation between 5 and 120 days in
+	// advance.
+	StartDate *time.Time
 
 	// The tags to apply to the Capacity Reservation during launch.
 	TagSpecifications []types.TagSpecification
@@ -169,6 +222,72 @@ type CreateCapacityReservationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CommitmentDuration != nil {
+		s.WriteInt64(schemas.CreateCapacityReservationRequest_CommitmentDuration, *v.CommitmentDuration)
+	}
+	if v.DeliveryPreference != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_DeliveryPreference, string(v.DeliveryPreference))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_DryRun, *v.DryRun)
+	}
+	if v.EbsOptimized != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_EbsOptimized, *v.EbsOptimized)
+	}
+	if v.EndDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationRequest_EndDate, *v.EndDate)
+	}
+	if v.EndDateType != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_EndDateType, string(v.EndDateType))
+	}
+	if v.EphemeralStorage != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_EphemeralStorage, *v.EphemeralStorage)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.InstanceMatchCriteria != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstanceMatchCriteria, string(v.InstanceMatchCriteria))
+	}
+	if v.InstancePlatform != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstancePlatform, string(v.InstancePlatform))
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstanceType, *v.InstanceType)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.PlacementGroupArn != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_PlacementGroupArn, *v.PlacementGroupArn)
+	}
+	if v.StartDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationRequest_StartDate, *v.StartDate)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityReservationRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Tenancy != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_Tenancy, string(v.Tenancy))
+	}
+}
+
 type CreateCapacityReservationOutput struct {
 
 	// Information about the Capacity Reservation.
@@ -180,74 +299,50 @@ type CreateCapacityReservationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservation != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationResult_CapacityReservation)
+		v.CapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCapacityReservationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityReservationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityReservationResult_CapacityReservation:
+			v.CapacityReservation = &types.CapacityReservation{}
+			return v.CapacityReservation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityReservationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservation, schemas.CreateCapacityReservationRequest, schemas.CreateCapacityReservationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservation, schemas.CreateCapacityReservationRequest, schemas.CreateCapacityReservationResult), output: &CreateCapacityReservationOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityReservation{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CreateCapacityReservation"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpCreateCapacityReservationValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCreateCapacityReservation(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -262,13 +357,8 @@ func (c *Client) addOperationCreateCapacityReservationMiddlewares(stack *middlew
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opCreateCapacityReservation(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CreateCapacityReservation",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

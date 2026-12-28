@@ -4,10 +4,9 @@ package ssm
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ssm/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // ServiceSetting is an account-level setting for an Amazon Web Services service.
@@ -48,15 +47,19 @@ type UpdateServiceSettingInput struct {
 	// arn:aws:ssm:us-east-1:111122223333:servicesetting/ssm/parameter-store/high-throughput-enabled
 	// . The setting ID can be one of the following.
 	//
-	//   - /ssm/managed-instance/default-ec2-instance-management-role
+	//   - /ssm/appmanager/appmanager-enabled
 	//
 	//   - /ssm/automation/customer-script-log-destination
 	//
 	//   - /ssm/automation/customer-script-log-group-name
 	//
+	//   - /ssm/automation/enable-adaptive-concurrency
+	//
 	//   - /ssm/documents/console/public-sharing-permission
 	//
 	//   - /ssm/managed-instance/activation-tier
+	//
+	//   - /ssm/managed-instance/default-ec2-instance-management-role
 	//
 	//   - /ssm/opsinsights/opscenter
 	//
@@ -75,8 +78,7 @@ type UpdateServiceSettingInput struct {
 	// The new value to specify for the service setting. The following list specifies
 	// the available values for each setting.
 	//
-	//   - For /ssm/managed-instance/default-ec2-instance-management-role , enter the
-	//   name of an IAM role.
+	//   - For /ssm/appmanager/appmanager-enabled , enter True or False .
 	//
 	//   - For /ssm/automation/customer-script-log-destination , enter CloudWatch .
 	//
@@ -87,6 +89,9 @@ type UpdateServiceSettingInput struct {
 	//   Disable .
 	//
 	//   - For /ssm/managed-instance/activation-tier , enter standard or advanced .
+	//
+	//   - For /ssm/managed-instance/default-ec2-instance-management-role , enter the
+	//   name of an IAM role.
 	//
 	//   - For /ssm/opsinsights/opscenter , enter Enabled or Disabled .
 	//
@@ -101,6 +106,21 @@ type UpdateServiceSettingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateServiceSettingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateServiceSettingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateServiceSettingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SettingId != nil {
+		s.WriteString(schemas.UpdateServiceSettingRequest_SettingId, *v.SettingId)
+	}
+	if v.SettingValue != nil {
+		s.WriteString(schemas.UpdateServiceSettingRequest_SettingValue, *v.SettingValue)
+	}
+}
+
 // The result body of the UpdateServiceSetting API operation.
 type UpdateServiceSettingOutput struct {
 	// Metadata pertaining to the operation's result.
@@ -109,74 +129,42 @@ type UpdateServiceSettingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateServiceSettingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateServiceSettingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateServiceSettingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *UpdateServiceSettingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UpdateServiceSettingResult, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUpdateServiceSettingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateServiceSetting, schemas.UpdateServiceSettingRequest, schemas.UpdateServiceSettingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsAwsjson11_serializeOpUpdateServiceSetting{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateServiceSetting, schemas.UpdateServiceSettingRequest, schemas.UpdateServiceSettingResult), output: &UpdateServiceSettingOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsAwsjson11_deserializeOpUpdateServiceSetting{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "UpdateServiceSetting"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpUpdateServiceSettingValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opUpdateServiceSetting(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -191,13 +179,8 @@ func (c *Client) addOperationUpdateServiceSettingMiddlewares(stack *middleware.S
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opUpdateServiceSetting(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "UpdateServiceSetting",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

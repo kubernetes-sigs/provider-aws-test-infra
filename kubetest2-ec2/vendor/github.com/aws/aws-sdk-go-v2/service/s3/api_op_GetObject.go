@@ -4,14 +4,13 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	internalChecksum "github.com/aws/aws-sdk-go-v2/service/internal/checksum"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"io"
 	"time"
 )
@@ -32,13 +31,14 @@ import (
 // Directory buckets - Only virtual-hosted-style requests are supported. For a
 // virtual hosted-style request example, if you have the object
 // photos/2006/February/sample.jpg in the bucket named
-// examplebucket--use1-az5--x-s3 , specify the object key name as
+// amzn-s3-demo-bucket--usw2-az1--x-s3 , specify the object key name as
 // /photos/2006/February/sample.jpg . Also, when you make requests to this API
 // operation, your requests are sent to the Zonal endpoint. These endpoints support
 // virtual-hosted-style requests in the format
-// https://bucket_name.s3express-az_id.region.amazonaws.com/key-name . Path-style
-// requests are not supported. For more information, see [Regional and Zonal endpoints]in the Amazon S3 User
-// Guide.
+// https://bucket-name.s3express-zone-id.region-code.amazonaws.com/key-name .
+// Path-style requests are not supported. For more information about endpoints in
+// Availability Zones, see [Regional and Zonal endpoints for directory buckets in Availability Zones]in the Amazon S3 User Guide. For more information about
+// endpoints in Local Zones, see [Concepts for directory buckets in Local Zones]in the Amazon S3 User Guide.
 //
 // Permissions
 //   - General purpose bucket permissions - You must have the required permissions
@@ -79,6 +79,11 @@ import (
 //	session token automatically to avoid service interruptions when a session
 //	expires. For more information about authorization, see [CreateSession]CreateSession .
 //
+// If the object is encrypted using SSE-KMS, you must also have the
+//
+//	kms:GenerateDataKey and kms:Decrypt permissions in IAM identity-based policies
+//	and KMS key policies for the KMS key.
+//
 // Storage classes If the object you are retrieving is stored in the S3 Glacier
 // Flexible Retrieval storage class, the S3 Glacier Deep Archive storage class, the
 // S3 Intelligent-Tiering Archive Access tier, or the S3 Intelligent-Tiering Deep
@@ -86,10 +91,11 @@ import (
 // copy using [RestoreObject]. Otherwise, this operation returns an InvalidObjectState error. For
 // information about restoring archived objects, see [Restoring Archived Objects]in the Amazon S3 User Guide.
 //
-// Directory buckets - For directory buckets, only the S3 Express One Zone storage
-// class is supported to store newly created objects. Unsupported storage class
-// values won't write a destination object and will respond with the HTTP status
-// code 400 Bad Request .
+// Directory buckets - Directory buckets only support EXPRESS_ONEZONE (the S3
+// Express One Zone storage class) in Availability Zones and ONEZONE_IA (the S3
+// One Zone-Infrequent Access storage class) in Dedicated Local Zones. Unsupported
+// storage class values won't write a destination object and will respond with the
+// HTTP status code 400 Bad Request .
 //
 // Encryption Encryption request headers, like x-amz-server-side-encryption ,
 // should not be sent for the GetObject requests, if your object uses server-side
@@ -98,6 +104,10 @@ import (
 // server-side encryption with Amazon Web Services KMS keys (DSSE-KMS). If you
 // include the header in your GetObject requests for the object that uses these
 // types of keys, you’ll get an HTTP 400 Bad Request error.
+//
+// Directory buckets - For directory buckets, there are only two supported options
+// for server-side encryption: SSE-S3 and SSE-KMS. SSE-C isn't supported. For more
+// information, see [Protecting data with server-side encryption]in the Amazon S3 User Guide.
 //
 // Overriding response header values through the request There are times when you
 // want to override certain response header values of a GetObject response. For
@@ -134,7 +144,7 @@ import (
 // unsigned (anonymous) request.
 //
 // HTTP Host header syntax  Directory buckets - The HTTP Host header syntax is
-// Bucket_name.s3express-az_id.region.amazonaws.com .
+// Bucket-name.s3express-zone-id.region-code.amazonaws.com .
 //
 // The following operations are related to GetObject :
 //
@@ -142,13 +152,19 @@ import (
 //
 // [GetObjectAcl]
 //
+// You must URL encode any signed header values that contain spaces. For example,
+// if your header value is my file.txt , containing two spaces after my , you must
+// URL encode this value to my%20%20file.txt .
+//
+// [Concepts for directory buckets in Local Zones]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-lzs-for-directory-buckets.html
 // [RestoreObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html
-// [Regional and Zonal endpoints]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-Regions-and-Zones.html
+// [Protecting data with server-side encryption]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-serv-side-encryption.html
 // [ListBuckets]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListBuckets.html
 // [HTTP Host Header Bucket Specification]: https://docs.aws.amazon.com/AmazonS3/latest/dev/VirtualHosting.html#VirtualHostingSpecifyBucket
 // [Restoring Archived Objects]: https://docs.aws.amazon.com/AmazonS3/latest/dev/restoring-objects.html
 // [GetObjectAcl]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObjectAcl.html
 // [Specifying permissions in a policy]: https://docs.aws.amazon.com/AmazonS3/latest/dev/using-with-s3-actions.html
+// [Regional and Zonal endpoints for directory buckets in Availability Zones]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/endpoint-directory-buckets-AZ.html
 //
 // [CreateSession]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateSession.html
 func (c *Client) GetObject(ctx context.Context, params *GetObjectInput, optFns ...func(*Options)) (*GetObjectOutput, error) {
@@ -172,16 +188,19 @@ type GetObjectInput struct {
 	//
 	// Directory buckets - When you use this operation with a directory bucket, you
 	// must use virtual-hosted-style requests in the format
-	// Bucket_name.s3express-az_id.region.amazonaws.com . Path-style requests are not
-	// supported. Directory bucket names must be unique in the chosen Availability
-	// Zone. Bucket names must follow the format bucket_base_name--az-id--x-s3 (for
-	// example, DOC-EXAMPLE-BUCKET--usw2-az1--x-s3 ). For information about bucket
-	// naming restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
+	// Bucket-name.s3express-zone-id.region-code.amazonaws.com . Path-style requests
+	// are not supported. Directory bucket names must be unique in the chosen Zone
+	// (Availability Zone or Local Zone). Bucket names must follow the format
+	// bucket-base-name--zone-id--x-s3 (for example,
+	// amzn-s3-demo-bucket--usw2-az1--x-s3 ). For information about bucket naming
+	// restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
 	//
-	// Access points - When you use this action with an access point, you must provide
-	// the alias of the access point in place of the bucket name or specify the access
-	// point ARN. When using the access point ARN, you must direct requests to the
-	// access point hostname. The access point hostname takes the form
+	// Access points - When you use this action with an access point for general
+	// purpose buckets, you must provide the alias of the access point in place of the
+	// bucket name or specify the access point ARN. When you use this action with an
+	// access point for directory buckets, you must provide the access point name in
+	// place of the bucket name. When using the access point ARN, you must direct
+	// requests to the access point hostname. The access point hostname takes the form
 	// AccessPointName-AccountId.s3-accesspoint.Region.amazonaws.com. When using this
 	// action with an access point through the Amazon Web Services SDKs, you provide
 	// the access point ARN in place of the bucket name. For more information about
@@ -192,16 +211,14 @@ type GetObjectInput struct {
 	// hostname. The Object Lambda access point hostname takes the form
 	// AccessPointName-AccountId.s3-object-lambda.Region.amazonaws.com.
 	//
-	// Access points and Object Lambda access points are not supported by directory
-	// buckets.
+	// Object Lambda access points are not supported by directory buckets.
 	//
-	// S3 on Outposts - When you use this action with Amazon S3 on Outposts, you must
-	// direct requests to the S3 on Outposts hostname. The S3 on Outposts hostname
-	// takes the form
-	// AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . When you
-	// use this action with S3 on Outposts through the Amazon Web Services SDKs, you
-	// provide the Outposts access point ARN in place of the bucket name. For more
-	// information about S3 on Outposts ARNs, see [What is S3 on Outposts?]in the Amazon S3 User Guide.
+	// S3 on Outposts - When you use this action with S3 on Outposts, you must direct
+	// requests to the S3 on Outposts hostname. The S3 on Outposts hostname takes the
+	// form AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . When
+	// you use this action with S3 on Outposts, the destination bucket must be the
+	// Outposts access point ARN or the access point alias. For more information about
+	// S3 on Outposts, see [What is S3 on Outposts?]in the Amazon S3 User Guide.
 	//
 	// [Directory bucket naming rules]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-naming-rules.html
 	// [What is S3 on Outposts?]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/S3onOutposts.html
@@ -291,9 +308,8 @@ type GetObjectInput struct {
 	// Confirms that the requester knows that they will be charged for the request.
 	// Bucket owners need not specify this parameter in their requests. If either the
 	// source or destination S3 bucket has Requester Pays enabled, the requester will
-	// pay for corresponding charges to copy the object. For information about
-	// downloading objects from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User
-	// Guide.
+	// pay for the corresponding charges. For information about downloading objects
+	// from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User Guide.
 	//
 	// This functionality is not supported for directory buckets.
 	//
@@ -407,6 +423,74 @@ type GetObjectInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetObjectInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetObjectRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetObjectInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ChecksumMode != "" {
+		s.WriteString(schemas.GetObjectRequest_ChecksumMode, string(v.ChecksumMode))
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.GetObjectRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.IfMatch != nil {
+		s.WriteString(schemas.GetObjectRequest_IfMatch, *v.IfMatch)
+	}
+	if v.IfModifiedSince != nil {
+		s.WriteTime(schemas.GetObjectRequest_IfModifiedSince, *v.IfModifiedSince)
+	}
+	if v.IfNoneMatch != nil {
+		s.WriteString(schemas.GetObjectRequest_IfNoneMatch, *v.IfNoneMatch)
+	}
+	if v.IfUnmodifiedSince != nil {
+		s.WriteTime(schemas.GetObjectRequest_IfUnmodifiedSince, *v.IfUnmodifiedSince)
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.GetObjectRequest_Key, *v.Key)
+	}
+	if v.PartNumber != nil {
+		s.WriteInt32(schemas.GetObjectRequest_PartNumber, *v.PartNumber)
+	}
+	if v.Range != nil {
+		s.WriteString(schemas.GetObjectRequest_Range, *v.Range)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.GetObjectRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.ResponseCacheControl != nil {
+		s.WriteString(schemas.GetObjectRequest_ResponseCacheControl, *v.ResponseCacheControl)
+	}
+	if v.ResponseContentDisposition != nil {
+		s.WriteString(schemas.GetObjectRequest_ResponseContentDisposition, *v.ResponseContentDisposition)
+	}
+	if v.ResponseContentEncoding != nil {
+		s.WriteString(schemas.GetObjectRequest_ResponseContentEncoding, *v.ResponseContentEncoding)
+	}
+	if v.ResponseContentLanguage != nil {
+		s.WriteString(schemas.GetObjectRequest_ResponseContentLanguage, *v.ResponseContentLanguage)
+	}
+	if v.ResponseContentType != nil {
+		s.WriteString(schemas.GetObjectRequest_ResponseContentType, *v.ResponseContentType)
+	}
+	if v.ResponseExpires != nil {
+		s.WriteTime(schemas.GetObjectRequest_ResponseExpires, *v.ResponseExpires)
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.GetObjectRequest_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKey != nil {
+		s.WriteString(schemas.GetObjectRequest_SSECustomerKey, *v.SSECustomerKey)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.GetObjectRequest_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.GetObjectRequest_VersionId, *v.VersionId)
+	}
+}
 func (in *GetObjectInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -424,40 +508,83 @@ type GetObjectOutput struct {
 
 	// Indicates whether the object uses an S3 Bucket Key for server-side encryption
 	// with Key Management Service (KMS) keys (SSE-KMS).
-	//
-	// This functionality is not supported for directory buckets.
 	BucketKeyEnabled *bool
 
 	// Specifies caching behavior along the request/reply chain.
 	CacheControl *string
 
-	// The base64-encoded, 32-bit CRC32 checksum of the object. This will only be
-	// present if it was uploaded with the object. For more information, see [Checking object integrity]in the
-	// Amazon S3 User Guide.
+	// The Base64 encoded, 32-bit CRC32 checksum of the object. This checksum is only
+	// present if the checksum was uploaded with the object. For more information, see [Checking object integrity]
+	// in the Amazon S3 User Guide.
 	//
 	// [Checking object integrity]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
 	ChecksumCRC32 *string
 
-	// The base64-encoded, 32-bit CRC32C checksum of the object. This will only be
-	// present if it was uploaded with the object. For more information, see [Checking object integrity]in the
-	// Amazon S3 User Guide.
+	// The Base64 encoded, 32-bit CRC32C checksum of the object. This checksum is only
+	// present if the checksum was uploaded with the object. For more information, see [Checking object integrity]
+	// in the Amazon S3 User Guide.
 	//
 	// [Checking object integrity]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
 	ChecksumCRC32C *string
 
-	// The base64-encoded, 160-bit SHA-1 digest of the object. This will only be
-	// present if it was uploaded with the object. For more information, see [Checking object integrity]in the
-	// Amazon S3 User Guide.
+	// The Base64 encoded, 64-bit CRC64NVME checksum of the object. For more
+	// information, see [Checking object integrity in the Amazon S3 User Guide].
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumCRC64NVME *string
+
+	// The Base64 encoded, 128-bit MD5 digest of the object. For more information, see [Checking object integrity in the Amazon S3 User Guide]
+	// .
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumMD5 *string
+
+	// The Base64 encoded, 160-bit SHA1 digest of the object. This checksum is only
+	// present if the checksum was uploaded with the object. For more information, see [Checking object integrity]
+	// in the Amazon S3 User Guide.
 	//
 	// [Checking object integrity]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
 	ChecksumSHA1 *string
 
-	// The base64-encoded, 256-bit SHA-256 digest of the object. This will only be
-	// present if it was uploaded with the object. For more information, see [Checking object integrity]in the
-	// Amazon S3 User Guide.
+	// The Base64 encoded, 256-bit SHA256 digest of the object. This checksum is only
+	// present if the checksum was uploaded with the object. For more information, see [Checking object integrity]
+	// in the Amazon S3 User Guide.
 	//
 	// [Checking object integrity]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
 	ChecksumSHA256 *string
+
+	// The Base64 encoded, 512-bit SHA512 digest of the object. For more information,
+	// see [Checking object integrity in the Amazon S3 User Guide].
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumSHA512 *string
+
+	// The checksum type, which determines how part-level checksums are combined to
+	// create an object-level checksum for multipart objects. You can use this header
+	// response to verify that the checksum type that is received is the same checksum
+	// type that was specified in the CreateMultipartUpload request. For more
+	// information, see [Checking object integrity]in the Amazon S3 User Guide.
+	//
+	// [Checking object integrity]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumType types.ChecksumType
+
+	// The Base64 encoded, 128-bit XXHASH128 checksum of the object. For more
+	// information, see [Checking object integrity in the Amazon S3 User Guide].
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumXXHASH128 *string
+
+	// The Base64 encoded, 64-bit XXHASH3 checksum of the object. For more
+	// information, see [Checking object integrity in the Amazon S3 User Guide].
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumXXHASH3 *string
+
+	// The Base64 encoded, 64-bit XXHASH64 checksum of the object. For more
+	// information, see [Checking object integrity in the Amazon S3 User Guide].
+	//
+	// [Checking object integrity in the Amazon S3 User Guide]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
+	ChecksumXXHASH64 *string
 
 	// Specifies presentational information for the object.
 	ContentDisposition *string
@@ -500,7 +627,9 @@ type GetObjectOutput struct {
 	// key-value pairs providing object expiration information. The value of the
 	// rule-id is URL-encoded.
 	//
-	// This functionality is not supported for directory buckets.
+	// Object expiration information is not returned in directory buckets and this
+	// header returns the value " NotImplemented " in all responses for directory
+	// buckets.
 	//
 	// [PutBucketLifecycleConfiguration]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketLifecycleConfiguration.html
 	Expiration *string
@@ -538,6 +667,24 @@ type GetObjectOutput struct {
 	// This functionality is not supported for directory buckets.
 	MissingMeta *int32
 
+	// The event hold status for this object. This header is only returned if the
+	// requester has the s3:GetObjectRetention permission.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHold types.ObjectLockEventHold
+
+	// The event hold duration in days for this object. Only returned when the event
+	// hold is enabled.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationDays *int32
+
+	// The event hold duration in years for this object. Only returned when the event
+	// hold is enabled.
+	//
+	// This functionality is not supported for directory buckets.
+	ObjectLockEventHoldDurationYears *int32
+
 	// Indicates whether this object has an active legal hold. This field is only
 	// returned if you have permission to view an object's legal hold status.
 	//
@@ -565,16 +712,21 @@ type GetObjectOutput struct {
 	ReplicationStatus types.ReplicationStatus
 
 	// If present, indicates that the requester was successfully charged for the
-	// request.
+	// request. For more information, see [Using Requester Pays buckets for storage transfers and usage]in the Amazon Simple Storage Service user
+	// guide.
 	//
 	// This functionality is not supported for directory buckets.
+	//
+	// [Using Requester Pays buckets for storage transfers and usage]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html
 	RequestCharged types.RequestCharged
 
 	// Provides information about object restoration action and expiration time of the
 	// restored object copy.
 	//
-	// This functionality is not supported for directory buckets. Only the S3 Express
-	// One Zone storage class is supported by directory buckets to store objects.
+	// This functionality is not supported for directory buckets. Directory buckets
+	// only support EXPRESS_ONEZONE (the S3 Express One Zone storage class) in
+	// Availability Zones and ONEZONE_IA (the S3 One Zone-Infrequent Access storage
+	// class) in Dedicated Local Zones.
 	Restore *string
 
 	// If server-side encryption with a customer-provided encryption key was
@@ -591,24 +743,22 @@ type GetObjectOutput struct {
 	// This functionality is not supported for directory buckets.
 	SSECustomerKeyMD5 *string
 
-	// If present, indicates the ID of the Key Management Service (KMS) symmetric
-	// encryption customer managed key that was used for the object.
-	//
-	// This functionality is not supported for directory buckets.
+	// If present, indicates the ID of the KMS key that was used for object encryption.
 	SSEKMSKeyId *string
 
 	// The server-side encryption algorithm used when you store this object in Amazon
-	// S3 (for example, AES256 , aws:kms , aws:kms:dsse ).
+	// S3 or Amazon FSx.
 	//
-	// For directory buckets, only server-side encryption with Amazon S3 managed keys
-	// (SSE-S3) ( AES256 ) is supported.
+	// When accessing data stored in Amazon FSx file systems using S3 access points,
+	// the only valid server side encryption option is aws:fsx .
 	ServerSideEncryption types.ServerSideEncryption
 
 	// Provides storage class information of the object. Amazon S3 returns this header
 	// for all objects except for S3 Standard storage class objects.
 	//
-	// Directory buckets - Only the S3 Express One Zone storage class is supported by
-	// directory buckets to store objects.
+	// Directory buckets - Directory buckets only support EXPRESS_ONEZONE (the S3
+	// Express One Zone storage class) in Availability Zones and ONEZONE_IA (the S3
+	// One Zone-Infrequent Access storage class) in Dedicated Local Zones.
 	StorageClass types.StorageClass
 
 	// The number of tags, if any, on the object, when you have the relevant
@@ -639,80 +789,377 @@ type GetObjectOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetObjectOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetObjectOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetObjectOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AcceptRanges != nil {
+		s.WriteString(schemas.GetObjectOutput_AcceptRanges, *v.AcceptRanges)
+	}
+	if v.BucketKeyEnabled != nil {
+		s.WriteBool(schemas.GetObjectOutput_BucketKeyEnabled, *v.BucketKeyEnabled)
+	}
+	if v.CacheControl != nil {
+		s.WriteString(schemas.GetObjectOutput_CacheControl, *v.CacheControl)
+	}
+	if v.ChecksumCRC32 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumCRC32, *v.ChecksumCRC32)
+	}
+	if v.ChecksumCRC32C != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumCRC32C, *v.ChecksumCRC32C)
+	}
+	if v.ChecksumCRC64NVME != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumCRC64NVME, *v.ChecksumCRC64NVME)
+	}
+	if v.ChecksumMD5 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumMD5, *v.ChecksumMD5)
+	}
+	if v.ChecksumSHA1 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumSHA1, *v.ChecksumSHA1)
+	}
+	if v.ChecksumSHA256 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumSHA256, *v.ChecksumSHA256)
+	}
+	if v.ChecksumSHA512 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumSHA512, *v.ChecksumSHA512)
+	}
+	if v.ChecksumType != "" {
+		s.WriteString(schemas.GetObjectOutput_ChecksumType, string(v.ChecksumType))
+	}
+	if v.ChecksumXXHASH128 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumXXHASH128, *v.ChecksumXXHASH128)
+	}
+	if v.ChecksumXXHASH3 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumXXHASH3, *v.ChecksumXXHASH3)
+	}
+	if v.ChecksumXXHASH64 != nil {
+		s.WriteString(schemas.GetObjectOutput_ChecksumXXHASH64, *v.ChecksumXXHASH64)
+	}
+	if v.ContentDisposition != nil {
+		s.WriteString(schemas.GetObjectOutput_ContentDisposition, *v.ContentDisposition)
+	}
+	if v.ContentEncoding != nil {
+		s.WriteString(schemas.GetObjectOutput_ContentEncoding, *v.ContentEncoding)
+	}
+	if v.ContentLanguage != nil {
+		s.WriteString(schemas.GetObjectOutput_ContentLanguage, *v.ContentLanguage)
+	}
+	if v.ContentLength != nil {
+		s.WriteInt64(schemas.GetObjectOutput_ContentLength, *v.ContentLength)
+	}
+	if v.ContentRange != nil {
+		s.WriteString(schemas.GetObjectOutput_ContentRange, *v.ContentRange)
+	}
+	if v.ContentType != nil {
+		s.WriteString(schemas.GetObjectOutput_ContentType, *v.ContentType)
+	}
+	if v.DeleteMarker != nil {
+		s.WriteBool(schemas.GetObjectOutput_DeleteMarker, *v.DeleteMarker)
+	}
+	if v.ETag != nil {
+		s.WriteString(schemas.GetObjectOutput_ETag, *v.ETag)
+	}
+	if v.Expiration != nil {
+		s.WriteString(schemas.GetObjectOutput_Expiration, *v.Expiration)
+	}
+	if v.Expires != nil {
+		s.WriteTime(schemas.GetObjectOutput_Expires, *v.Expires)
+	}
+	if v.ExpiresString != nil {
+		s.WriteString(schemas.GetObjectOutput_ExpiresString, *v.ExpiresString)
+	}
+	if v.LastModified != nil {
+		s.WriteTime(schemas.GetObjectOutput_LastModified, *v.LastModified)
+	}
+	if v.Metadata != nil {
+		serializeMetadata(s, schemas.GetObjectOutput_Metadata, v.Metadata)
+	}
+	if v.MissingMeta != nil {
+		s.WriteInt32(schemas.GetObjectOutput_MissingMeta, *v.MissingMeta)
+	}
+	if v.ObjectLockEventHold != "" {
+		s.WriteString(schemas.GetObjectOutput_ObjectLockEventHold, string(v.ObjectLockEventHold))
+	}
+	if v.ObjectLockEventHoldDurationDays != nil {
+		s.WriteInt32(schemas.GetObjectOutput_ObjectLockEventHoldDurationDays, *v.ObjectLockEventHoldDurationDays)
+	}
+	if v.ObjectLockEventHoldDurationYears != nil {
+		s.WriteInt32(schemas.GetObjectOutput_ObjectLockEventHoldDurationYears, *v.ObjectLockEventHoldDurationYears)
+	}
+	if v.ObjectLockLegalHoldStatus != "" {
+		s.WriteString(schemas.GetObjectOutput_ObjectLockLegalHoldStatus, string(v.ObjectLockLegalHoldStatus))
+	}
+	if v.ObjectLockMode != "" {
+		s.WriteString(schemas.GetObjectOutput_ObjectLockMode, string(v.ObjectLockMode))
+	}
+	if v.ObjectLockRetainUntilDate != nil {
+		s.WriteTime(schemas.GetObjectOutput_ObjectLockRetainUntilDate, *v.ObjectLockRetainUntilDate)
+	}
+	if v.PartsCount != nil {
+		s.WriteInt32(schemas.GetObjectOutput_PartsCount, *v.PartsCount)
+	}
+	if v.ReplicationStatus != "" {
+		s.WriteString(schemas.GetObjectOutput_ReplicationStatus, string(v.ReplicationStatus))
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.GetObjectOutput_RequestCharged, string(v.RequestCharged))
+	}
+	if v.Restore != nil {
+		s.WriteString(schemas.GetObjectOutput_Restore, *v.Restore)
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.GetObjectOutput_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.GetObjectOutput_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.SSEKMSKeyId != nil {
+		s.WriteString(schemas.GetObjectOutput_SSEKMSKeyId, *v.SSEKMSKeyId)
+	}
+	if v.ServerSideEncryption != "" {
+		s.WriteString(schemas.GetObjectOutput_ServerSideEncryption, string(v.ServerSideEncryption))
+	}
+	if v.StorageClass != "" {
+		s.WriteString(schemas.GetObjectOutput_StorageClass, string(v.StorageClass))
+	}
+	if v.TagCount != nil {
+		s.WriteInt32(schemas.GetObjectOutput_TagCount, *v.TagCount)
+	}
+	if v.VersionId != nil {
+		s.WriteString(schemas.GetObjectOutput_VersionId, *v.VersionId)
+	}
+	if v.WebsiteRedirectLocation != nil {
+		s.WriteString(schemas.GetObjectOutput_WebsiteRedirectLocation, *v.WebsiteRedirectLocation)
+	}
+}
+func (v *GetObjectOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetObjectOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetObjectOutput_AcceptRanges:
+			v.AcceptRanges = new(string)
+			return d.ReadString(schemas.GetObjectOutput_AcceptRanges, v.AcceptRanges)
+		case schemas.GetObjectOutput_BucketKeyEnabled:
+			v.BucketKeyEnabled = new(bool)
+			return d.ReadBool(schemas.GetObjectOutput_BucketKeyEnabled, v.BucketKeyEnabled)
+		case schemas.GetObjectOutput_CacheControl:
+			v.CacheControl = new(string)
+			return d.ReadString(schemas.GetObjectOutput_CacheControl, v.CacheControl)
+		case schemas.GetObjectOutput_ChecksumCRC32:
+			v.ChecksumCRC32 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumCRC32, v.ChecksumCRC32)
+		case schemas.GetObjectOutput_ChecksumCRC32C:
+			v.ChecksumCRC32C = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumCRC32C, v.ChecksumCRC32C)
+		case schemas.GetObjectOutput_ChecksumCRC64NVME:
+			v.ChecksumCRC64NVME = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumCRC64NVME, v.ChecksumCRC64NVME)
+		case schemas.GetObjectOutput_ChecksumMD5:
+			v.ChecksumMD5 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumMD5, v.ChecksumMD5)
+		case schemas.GetObjectOutput_ChecksumSHA1:
+			v.ChecksumSHA1 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumSHA1, v.ChecksumSHA1)
+		case schemas.GetObjectOutput_ChecksumSHA256:
+			v.ChecksumSHA256 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumSHA256, v.ChecksumSHA256)
+		case schemas.GetObjectOutput_ChecksumSHA512:
+			v.ChecksumSHA512 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumSHA512, v.ChecksumSHA512)
+		case schemas.GetObjectOutput_ChecksumType:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ChecksumType, &ev); err != nil {
+				return err
+			}
+			v.ChecksumType = types.ChecksumType(ev)
+			return nil
+		case schemas.GetObjectOutput_ChecksumXXHASH128:
+			v.ChecksumXXHASH128 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumXXHASH128, v.ChecksumXXHASH128)
+		case schemas.GetObjectOutput_ChecksumXXHASH3:
+			v.ChecksumXXHASH3 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumXXHASH3, v.ChecksumXXHASH3)
+		case schemas.GetObjectOutput_ChecksumXXHASH64:
+			v.ChecksumXXHASH64 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ChecksumXXHASH64, v.ChecksumXXHASH64)
+		case schemas.GetObjectOutput_ContentDisposition:
+			v.ContentDisposition = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ContentDisposition, v.ContentDisposition)
+		case schemas.GetObjectOutput_ContentEncoding:
+			v.ContentEncoding = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ContentEncoding, v.ContentEncoding)
+		case schemas.GetObjectOutput_ContentLanguage:
+			v.ContentLanguage = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ContentLanguage, v.ContentLanguage)
+		case schemas.GetObjectOutput_ContentLength:
+			v.ContentLength = new(int64)
+			return d.ReadInt64(schemas.GetObjectOutput_ContentLength, v.ContentLength)
+		case schemas.GetObjectOutput_ContentRange:
+			v.ContentRange = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ContentRange, v.ContentRange)
+		case schemas.GetObjectOutput_ContentType:
+			v.ContentType = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ContentType, v.ContentType)
+		case schemas.GetObjectOutput_DeleteMarker:
+			v.DeleteMarker = new(bool)
+			return d.ReadBool(schemas.GetObjectOutput_DeleteMarker, v.DeleteMarker)
+		case schemas.GetObjectOutput_ETag:
+			v.ETag = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ETag, v.ETag)
+		case schemas.GetObjectOutput_Expiration:
+			v.Expiration = new(string)
+			return d.ReadString(schemas.GetObjectOutput_Expiration, v.Expiration)
+		case schemas.GetObjectOutput_Expires:
+			var sv string
+			if err := d.ReadString(schemas.GetObjectOutput_Expires, &sv); err != nil {
+				return err
+			}
+			ov, err := deserializeS3Expires(sv)
+			if err != nil {
+				return err
+			}
+			v.Expires = ov
+			return nil
+		case schemas.GetObjectOutput_ExpiresString:
+			v.ExpiresString = new(string)
+			return d.ReadString(schemas.GetObjectOutput_ExpiresString, v.ExpiresString)
+		case schemas.GetObjectOutput_LastModified:
+			v.LastModified = new(time.Time)
+			return d.ReadTime(schemas.GetObjectOutput_LastModified, v.LastModified)
+		case schemas.GetObjectOutput_Metadata:
+			return deserializeMetadata(d, schemas.GetObjectOutput_Metadata, &v.Metadata)
+		case schemas.GetObjectOutput_MissingMeta:
+			v.MissingMeta = new(int32)
+			return d.ReadInt32(schemas.GetObjectOutput_MissingMeta, v.MissingMeta)
+		case schemas.GetObjectOutput_ObjectLockEventHold:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ObjectLockEventHold, &ev); err != nil {
+				return err
+			}
+			v.ObjectLockEventHold = types.ObjectLockEventHold(ev)
+			return nil
+		case schemas.GetObjectOutput_ObjectLockEventHoldDurationDays:
+			v.ObjectLockEventHoldDurationDays = new(int32)
+			return d.ReadInt32(schemas.GetObjectOutput_ObjectLockEventHoldDurationDays, v.ObjectLockEventHoldDurationDays)
+		case schemas.GetObjectOutput_ObjectLockEventHoldDurationYears:
+			v.ObjectLockEventHoldDurationYears = new(int32)
+			return d.ReadInt32(schemas.GetObjectOutput_ObjectLockEventHoldDurationYears, v.ObjectLockEventHoldDurationYears)
+		case schemas.GetObjectOutput_ObjectLockLegalHoldStatus:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ObjectLockLegalHoldStatus, &ev); err != nil {
+				return err
+			}
+			v.ObjectLockLegalHoldStatus = types.ObjectLockLegalHoldStatus(ev)
+			return nil
+		case schemas.GetObjectOutput_ObjectLockMode:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ObjectLockMode, &ev); err != nil {
+				return err
+			}
+			v.ObjectLockMode = types.ObjectLockMode(ev)
+			return nil
+		case schemas.GetObjectOutput_ObjectLockRetainUntilDate:
+			v.ObjectLockRetainUntilDate = new(time.Time)
+			return d.ReadTime(schemas.GetObjectOutput_ObjectLockRetainUntilDate, v.ObjectLockRetainUntilDate)
+		case schemas.GetObjectOutput_PartsCount:
+			v.PartsCount = new(int32)
+			return d.ReadInt32(schemas.GetObjectOutput_PartsCount, v.PartsCount)
+		case schemas.GetObjectOutput_ReplicationStatus:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ReplicationStatus, &ev); err != nil {
+				return err
+			}
+			v.ReplicationStatus = types.ReplicationStatus(ev)
+			return nil
+		case schemas.GetObjectOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		case schemas.GetObjectOutput_Restore:
+			v.Restore = new(string)
+			return d.ReadString(schemas.GetObjectOutput_Restore, v.Restore)
+		case schemas.GetObjectOutput_SSECustomerAlgorithm:
+			v.SSECustomerAlgorithm = new(string)
+			return d.ReadString(schemas.GetObjectOutput_SSECustomerAlgorithm, v.SSECustomerAlgorithm)
+		case schemas.GetObjectOutput_SSECustomerKeyMD5:
+			v.SSECustomerKeyMD5 = new(string)
+			return d.ReadString(schemas.GetObjectOutput_SSECustomerKeyMD5, v.SSECustomerKeyMD5)
+		case schemas.GetObjectOutput_SSEKMSKeyId:
+			v.SSEKMSKeyId = new(string)
+			return d.ReadString(schemas.GetObjectOutput_SSEKMSKeyId, v.SSEKMSKeyId)
+		case schemas.GetObjectOutput_ServerSideEncryption:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_ServerSideEncryption, &ev); err != nil {
+				return err
+			}
+			v.ServerSideEncryption = types.ServerSideEncryption(ev)
+			return nil
+		case schemas.GetObjectOutput_StorageClass:
+			var ev string
+			if err := d.ReadString(schemas.GetObjectOutput_StorageClass, &ev); err != nil {
+				return err
+			}
+			v.StorageClass = types.StorageClass(ev)
+			return nil
+		case schemas.GetObjectOutput_TagCount:
+			v.TagCount = new(int32)
+			return d.ReadInt32(schemas.GetObjectOutput_TagCount, v.TagCount)
+		case schemas.GetObjectOutput_VersionId:
+			v.VersionId = new(string)
+			return d.ReadString(schemas.GetObjectOutput_VersionId, v.VersionId)
+		case schemas.GetObjectOutput_WebsiteRedirectLocation:
+			v.WebsiteRedirectLocation = new(string)
+			return d.ReadString(schemas.GetObjectOutput_WebsiteRedirectLocation, v.WebsiteRedirectLocation)
+		}
+		return nil
+	})
+}
+func (v *GetObjectOutput) GetPayloadStream() io.Reader { return v.Body }
+
+var _ smithy.StreamingInput = (*GetObjectOutput)(nil)
+
+func (v *GetObjectOutput) SetPayloadStream(r io.ReadCloser) { v.Body = r }
+
+var _ smithy.StreamingOutput = (*GetObjectOutput)(nil)
+
 func (c *Client) addOperationGetObjectMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetObject, schemas.GetObjectRequest, schemas.GetObjectOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpGetObject{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetObject, schemas.GetObjectRequest, schemas.GetObjectOutput), output: &GetObjectOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpGetObject{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetObject"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
 		return err
 	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
 	if err = addIsExpressUserAgent(stack); err != nil {
+		return err
+	}
+	if err = addResponseChecksumMetricsTracking(stack, options); err != nil {
+		return err
+	}
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpGetObjectValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetObject(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addGetObjectOutputChecksumMiddlewares(stack, options); err != nil {
@@ -730,6 +1177,9 @@ func (c *Client) addOperationGetObjectMiddlewares(stack *middleware.Stack, optio
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -737,6 +1187,9 @@ func (c *Client) addOperationGetObjectMiddlewares(stack *middleware.Stack, optio
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -749,14 +1202,6 @@ func (v *GetObjectInput) bucket() (string, bool) {
 	return *v.Bucket, true
 }
 
-func newServiceMetadataMiddleware_opGetObject(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetObject",
-	}
-}
-
 // getGetObjectRequestValidationModeMember gets the request checksum validation
 // mode provided as input.
 func getGetObjectRequestValidationModeMember(input interface{}) (string, bool) {
@@ -767,13 +1212,20 @@ func getGetObjectRequestValidationModeMember(input interface{}) (string, bool) {
 	return string(in.ChecksumMode), true
 }
 
+func setGetObjectRequestValidationModeMember(input interface{}, mode string) {
+	in := input.(*GetObjectInput)
+	in.ChecksumMode = types.ChecksumMode(mode)
+}
+
 func addGetObjectOutputChecksumMiddlewares(stack *middleware.Stack, options Options) error {
 	return internalChecksum.AddOutputMiddleware(stack, internalChecksum.OutputMiddlewareOptions{
 		GetValidationMode:             getGetObjectRequestValidationModeMember,
-		ValidationAlgorithms:          []string{"CRC32", "CRC32C", "SHA256", "SHA1"},
+		SetValidationMode:             setGetObjectRequestValidationModeMember,
+		ResponseChecksumValidation:    options.ResponseChecksumValidation,
+		ValidationAlgorithms:          []string{"CRC64NVME", "CRC32", "CRC32C", "SHA256", "SHA1", "SHA512", "MD5", "XXHASH64", "XXHASH3", "XXHASH128"},
 		IgnoreMultipartValidation:     true,
-		LogValidationSkipped:          true,
-		LogMultipartValidationSkipped: true,
+		LogValidationSkipped:          !options.DisableLogOutputChecksumValidationSkipped,
+		LogMultipartValidationSkipped: !options.DisableLogOutputChecksumValidationSkipped,
 	})
 }
 

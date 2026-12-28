@@ -6,22 +6,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"time"
 )
 
-// Describes one or more of your network interfaces.
+// Describes the specified network interfaces or all your network interfaces.
 //
 // If you have a large number of network interfaces, the operation fails unless
-// you use pagination or one of the following filters: group-id , mac-address ,
-// private-dns-name , private-ip-address , private-dns-name , subnet-id , or vpc-id
-// .
+// you use pagination or one of the following filters: attachment.instance-id ,
+// group-id , mac-address , private-dns-name , private-ip-address , subnet-id , or
+// vpc-id .
 //
 // We strongly recommend using only paginated requests. Unpaginated requests are
 // susceptible to throttling and timeouts.
@@ -100,6 +99,9 @@ type DescribeNetworkInterfacesInput struct {
 	//
 	//   - availability-zone - The Availability Zone of the network interface.
 	//
+	//   - availability-zone-id - The ID of the Availability Zone of the network
+	//   interface.
+	//
 	//   - description - The description of the network interface.
 	//
 	//   - group-id - The ID of a security group associated with the network interface.
@@ -109,14 +111,20 @@ type DescribeNetworkInterfacesInput struct {
 	//
 	//   - interface-type - The type of network interface ( api_gateway_managed |
 	//   aws_codestar_connections_managed | branch | ec2_instance_connect_endpoint |
-	//   efa | efs | gateway_load_balancer | gateway_load_balancer_endpoint |
-	//   global_accelerator_managed | interface | iot_rules_managed | lambda |
-	//   load_balancer | nat_gateway | network_load_balancer | quicksight |
-	//   transit_gateway | trunk | vpc_endpoint ).
+	//   efa | efa-only | efs | evs | gateway_load_balancer |
+	//   gateway_load_balancer_endpoint | global_accelerator_managed | interface |
+	//   iot_rules_managed | lambda | load_balancer | nat_gateway |
+	//   network_load_balancer | quicksight | transit_gateway | trunk | vpc_endpoint ).
 	//
 	//   - mac-address - The MAC address of the network interface.
 	//
 	//   - network-interface-id - The ID of the network interface.
+	//
+	//   - operator.managed - A Boolean that indicates whether this is a managed
+	//   network interface.
+	//
+	//   - operator.principal - The principal that manages the network interface. Only
+	//   valid for managed network interfaces, where managed is true .
 	//
 	//   - owner-id - The Amazon Web Services account ID of the network interface owner.
 	//
@@ -129,8 +137,8 @@ type DescribeNetworkInterfacesInput struct {
 	//   or service that created the network interface.
 	//
 	//   - requester-managed - Indicates whether the network interface is being managed
-	//   by an Amazon Web Service (for example, Amazon Web Services Management Console,
-	//   Auto Scaling, and so on).
+	//   by an Amazon Web Services service (for example, Amazon Web Services Management
+	//   Console, Auto Scaling, and so on).
 	//
 	//   - source-dest-check - Indicates whether the network interface performs
 	//   source/destination checking. A value of true means checking is enabled, and
@@ -154,6 +162,11 @@ type DescribeNetworkInterfacesInput struct {
 	//   - vpc-id - The ID of the VPC for the network interface.
 	Filters []types.Filter
 
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
+
 	// The maximum number of items to return for this request. To get the next page of
 	// items, make another request with the token returned in the output. You cannot
 	// specify this parameter and the network interface IDs parameter in the same
@@ -174,6 +187,33 @@ type DescribeNetworkInterfacesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfacesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkInterfacesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfacesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkInterfacesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NetworkInterfaceIds != nil {
+		serializeNetworkInterfaceIdList(s, schemas.DescribeNetworkInterfacesRequest_NetworkInterfaceIds, v.NetworkInterfaceIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkInterfacesOutput struct {
 
 	// Information about the network interfaces.
@@ -189,71 +229,50 @@ type DescribeNetworkInterfacesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInterfaces != nil {
+		serializeNetworkInterfaceList(s, schemas.DescribeNetworkInterfacesResult_NetworkInterfaces, v.NetworkInterfaces)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkInterfacesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInterfacesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInterfacesResult_NetworkInterfaces:
+			return deserializeNetworkInterfaceList(d, schemas.DescribeNetworkInterfacesResult_NetworkInterfaces, &v.NetworkInterfaces)
+		case schemas.DescribeNetworkInterfacesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkInterfacesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInterfacesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaces, schemas.DescribeNetworkInterfacesRequest, schemas.DescribeNetworkInterfacesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInterfaces{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaces, schemas.DescribeNetworkInterfacesRequest, schemas.DescribeNetworkInterfacesResult), output: &DescribeNetworkInterfacesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInterfaces{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeNetworkInterfaces"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeNetworkInterfaces(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -266,6 +285,9 @@ func (c *Client) addOperationDescribeNetworkInterfacesMiddlewares(stack *middlew
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -466,6 +488,9 @@ func networkInterfaceAvailableStateRetryable(ctx context.Context, input *Describ
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -568,11 +593,3 @@ type DescribeNetworkInterfacesAPIClient interface {
 }
 
 var _ DescribeNetworkInterfacesAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeNetworkInterfaces(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeNetworkInterfaces",
-	}
-}

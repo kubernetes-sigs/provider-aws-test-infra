@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Removes the specified outbound (egress) rules from the specified security group.
@@ -90,10 +89,52 @@ type RevokeSecurityGroupEgressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeSecurityGroupEgressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeSecurityGroupEgressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeSecurityGroupEgressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrIp != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_CidrIp, *v.CidrIp)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RevokeSecurityGroupEgressRequest_DryRun, *v.DryRun)
+	}
+	if v.FromPort != nil {
+		s.WriteInt32(schemas.RevokeSecurityGroupEgressRequest_FromPort, *v.FromPort)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_GroupId, *v.GroupId)
+	}
+	if v.IpPermissions != nil {
+		serializeIpPermissionList(s, schemas.RevokeSecurityGroupEgressRequest_IpPermissions, v.IpPermissions)
+	}
+	if v.IpProtocol != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_IpProtocol, *v.IpProtocol)
+	}
+	if v.SecurityGroupRuleIds != nil {
+		serializeSecurityGroupRuleIdList(s, schemas.RevokeSecurityGroupEgressRequest_SecurityGroupRuleIds, v.SecurityGroupRuleIds)
+	}
+	if v.SourceSecurityGroupName != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_SourceSecurityGroupName, *v.SourceSecurityGroupName)
+	}
+	if v.SourceSecurityGroupOwnerId != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_SourceSecurityGroupOwnerId, *v.SourceSecurityGroupOwnerId)
+	}
+	if v.ToPort != nil {
+		s.WriteInt32(schemas.RevokeSecurityGroupEgressRequest_ToPort, *v.ToPort)
+	}
+}
+
 type RevokeSecurityGroupEgressOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
 	Return *bool
+
+	// Details about the revoked security group rules.
+	RevokedSecurityGroupRules []types.RevokedSecurityGroupRule
 
 	// The outbound rules that were unknown to the service. In some cases,
 	// unknownIpPermissionSet might be in a different format from the request
@@ -106,74 +147,58 @@ type RevokeSecurityGroupEgressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeSecurityGroupEgressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeSecurityGroupEgressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeSecurityGroupEgressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.RevokeSecurityGroupEgressResult_Return, *v.Return)
+	}
+	if v.RevokedSecurityGroupRules != nil {
+		serializeRevokedSecurityGroupRuleList(s, schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules, v.RevokedSecurityGroupRules)
+	}
+	if v.UnknownIpPermissions != nil {
+		serializeIpPermissionList(s, schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions, v.UnknownIpPermissions)
+	}
+}
+func (v *RevokeSecurityGroupEgressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RevokeSecurityGroupEgressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RevokeSecurityGroupEgressResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.RevokeSecurityGroupEgressResult_Return, v.Return)
+		case schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules:
+			return deserializeRevokedSecurityGroupRuleList(d, schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules, &v.RevokedSecurityGroupRules)
+		case schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions:
+			return deserializeIpPermissionList(d, schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions, &v.UnknownIpPermissions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRevokeSecurityGroupEgressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeSecurityGroupEgress, schemas.RevokeSecurityGroupEgressRequest, schemas.RevokeSecurityGroupEgressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRevokeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeSecurityGroupEgress, schemas.RevokeSecurityGroupEgressRequest, schemas.RevokeSecurityGroupEgressResult), output: &RevokeSecurityGroupEgressOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRevokeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "RevokeSecurityGroupEgress"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpRevokeSecurityGroupEgressValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opRevokeSecurityGroupEgress(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -188,13 +213,8 @@ func (c *Client) addOperationRevokeSecurityGroupEgressMiddlewares(stack *middlew
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opRevokeSecurityGroupEgress(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "RevokeSecurityGroupEgress",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

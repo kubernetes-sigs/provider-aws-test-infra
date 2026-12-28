@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"time"
 )
@@ -51,7 +50,7 @@ type DescribeNatGatewaysInput struct {
 	//
 	//   - subnet-id - The ID of the subnet in which the NAT gateway resides.
 	//
-	//   - tag : - The key/value combination of a tag assigned to the resource. Use the
+	//   - tag - The key/value combination of a tag assigned to the resource. Use the
 	//   tag key in the filter name and the tag value as the filter value. For example,
 	//   to find all resources that have a tag with the key Owner and the value TeamA ,
 	//   specify tag:Owner for the filter name and TeamA for the filter value.
@@ -79,6 +78,30 @@ type DescribeNatGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNatGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNatGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNatGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNatGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filter != nil {
+		serializeFilterList(s, schemas.DescribeNatGatewaysRequest_Filter, v.Filter)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNatGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NatGatewayIds != nil {
+		serializeNatGatewayIdStringList(s, schemas.DescribeNatGatewaysRequest_NatGatewayIds, v.NatGatewayIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNatGatewaysRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNatGatewaysOutput struct {
 
 	// Information about the NAT gateways.
@@ -94,71 +117,50 @@ type DescribeNatGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNatGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNatGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNatGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGateways != nil {
+		serializeNatGatewayList(s, schemas.DescribeNatGatewaysResult_NatGateways, v.NatGateways)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNatGatewaysResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNatGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNatGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNatGatewaysResult_NatGateways:
+			return deserializeNatGatewayList(d, schemas.DescribeNatGatewaysResult_NatGateways, &v.NatGateways)
+		case schemas.DescribeNatGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNatGatewaysResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNatGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNatGateways, schemas.DescribeNatGatewaysRequest, schemas.DescribeNatGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNatGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNatGateways, schemas.DescribeNatGatewaysRequest, schemas.DescribeNatGatewaysResult), output: &DescribeNatGatewaysOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNatGateways{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeNatGateways"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeNatGateways(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -171,6 +173,9 @@ func (c *Client) addOperationDescribeNatGatewaysMiddlewares(stack *middleware.St
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -433,6 +438,9 @@ func natGatewayAvailableStateRetryable(ctx context.Context, input *DescribeNatGa
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -628,6 +636,9 @@ func natGatewayDeletedStateRetryable(ctx context.Context, input *DescribeNatGate
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -728,11 +739,3 @@ type DescribeNatGatewaysAPIClient interface {
 }
 
 var _ DescribeNatGatewaysAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeNatGateways(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeNatGateways",
-	}
-}

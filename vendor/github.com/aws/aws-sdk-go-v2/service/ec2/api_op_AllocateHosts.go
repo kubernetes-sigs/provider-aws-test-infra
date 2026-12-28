@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Allocates a Dedicated Host to your account. At a minimum, specify the supported
@@ -30,11 +29,6 @@ func (c *Client) AllocateHosts(ctx context.Context, params *AllocateHostsInput, 
 }
 
 type AllocateHostsInput struct {
-
-	// The Availability Zone in which to allocate the Dedicated Host.
-	//
-	// This member is required.
-	AvailabilityZone *string
 
 	// The IDs of the Outpost hardware assets on which to allocate the Dedicated
 	// Hosts. Targeting specific hardware assets on an Outpost can help to minimize
@@ -59,11 +53,20 @@ type AllocateHostsInput struct {
 	// [Understanding auto-placement and affinity]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/how-dedicated-hosts-work.html#dedicated-hosts-understanding
 	AutoPlacement types.AutoPlacement
 
+	// The Availability Zone in which to allocate the Dedicated Host.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone.
+	AvailabilityZoneId *string
+
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
 	// the request. For more information, see [Ensuring Idempotency].
 	//
 	// [Ensuring Idempotency]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Run_Instance_Idempotency.html
 	ClientToken *string
+
+	// The CPU configuration options to apply to the Dedicated Host.
+	CpuOptions *types.HostCpuOptionsRequest
 
 	// Indicates whether to enable or disable host maintenance for the Dedicated Host.
 	// For more information, see [Host maintenance]in the Amazon EC2 User Guide.
@@ -119,6 +122,56 @@ type AllocateHostsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateHostsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateHostsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateHostsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssetIds != nil {
+		serializeAssetIdList(s, schemas.AllocateHostsRequest_AssetIds, v.AssetIds)
+	}
+	if v.AutoPlacement != "" {
+		s.WriteString(schemas.AllocateHostsRequest_AutoPlacement, string(v.AutoPlacement))
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.AllocateHostsRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.AllocateHostsRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AllocateHostsRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CpuOptions != nil {
+		s.WriteStruct(schemas.AllocateHostsRequest_CpuOptions)
+		v.CpuOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.HostMaintenance != "" {
+		s.WriteString(schemas.AllocateHostsRequest_HostMaintenance, string(v.HostMaintenance))
+	}
+	if v.HostRecovery != "" {
+		s.WriteString(schemas.AllocateHostsRequest_HostRecovery, string(v.HostRecovery))
+	}
+	if v.InstanceFamily != nil {
+		s.WriteString(schemas.AllocateHostsRequest_InstanceFamily, *v.InstanceFamily)
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.AllocateHostsRequest_InstanceType, *v.InstanceType)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.AllocateHostsRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.Quantity != nil {
+		s.WriteInt32(schemas.AllocateHostsRequest_Quantity, *v.Quantity)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AllocateHostsRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 // Contains the output of AllocateHosts.
 type AllocateHostsOutput struct {
 
@@ -132,74 +185,44 @@ type AllocateHostsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateHostsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateHostsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateHostsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.HostIds != nil {
+		serializeResponseHostIdList(s, schemas.AllocateHostsResult_HostIds, v.HostIds)
+	}
+}
+func (v *AllocateHostsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AllocateHostsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AllocateHostsResult_HostIds:
+			return deserializeResponseHostIdList(d, schemas.AllocateHostsResult_HostIds, &v.HostIds)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAllocateHostsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateHosts, schemas.AllocateHostsRequest, schemas.AllocateHostsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAllocateHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateHosts, schemas.AllocateHostsRequest, schemas.AllocateHostsResult), output: &AllocateHostsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAllocateHosts{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "AllocateHosts"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = addOpAllocateHostsValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opAllocateHosts(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -214,13 +237,8 @@ func (c *Client) addOperationAllocateHostsMiddlewares(stack *middleware.Stack, o
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opAllocateHosts(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "AllocateHosts",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

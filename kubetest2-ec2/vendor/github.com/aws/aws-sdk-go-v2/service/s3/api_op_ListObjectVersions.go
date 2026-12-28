@@ -4,16 +4,15 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// This operation is not supported by directory buckets.
+// This operation is not supported for directory buckets.
 //
 // Returns metadata about all versions of the objects in a bucket. You can also
 // use request parameters as selection criteria to return metadata about a subset
@@ -36,6 +35,10 @@ import (
 // [PutObject]
 //
 // [DeleteObject]
+//
+// You must URL encode any signed header values that contain spaces. For example,
+// if your header value is my file.txt , containing two spaces after my , you must
+// URL encode this value to my%20%20file.txt .
 //
 // [DeleteObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObject.html
 // [PutObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html
@@ -68,14 +71,25 @@ type ListObjectVersionsInput struct {
 	// delimiter are grouped under a single result element in CommonPrefixes . These
 	// groups are counted as one result against the max-keys limitation. These keys
 	// are not returned elsewhere in the response.
+	//
+	// CommonPrefixes is filtered out from results if it is not lexicographically
+	// greater than the key-marker.
 	Delimiter *string
 
-	// Requests Amazon S3 to encode the object keys in the response and specifies the
-	// encoding method to use. An object key can contain any Unicode character;
-	// however, the XML 1.0 parser cannot parse some characters, such as characters
-	// with an ASCII value from 0 to 10. For characters that are not supported in XML
-	// 1.0, you can add this parameter to request that Amazon S3 encode the keys in the
-	// response.
+	// Encoding type used by Amazon S3 to encode the [object keys] in the response. Responses are
+	// encoded only in UTF-8. An object key can contain any Unicode character. However,
+	// the XML 1.0 parser can't parse certain characters, such as characters with an
+	// ASCII value from 0 to 10. For characters that aren't supported in XML 1.0, you
+	// can add this parameter to request that Amazon S3 encode the keys in the
+	// response. For more information about characters to avoid in object key names,
+	// see [Object key naming guidelines].
+	//
+	// When using the URL encoding type, non-ASCII characters that are used in an
+	// object's key name will be percent-encoded according to UTF-8 code values. For
+	// example, the object test_file(3).png will appear as test_file%283%29.png .
+	//
+	// [Object key naming guidelines]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html#object-key-guidelines
+	// [object keys]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
 	EncodingType types.EncodingType
 
 	// The account ID of the expected bucket owner. If the account ID that you provide
@@ -107,9 +121,8 @@ type ListObjectVersionsInput struct {
 	// Confirms that the requester knows that they will be charged for the request.
 	// Bucket owners need not specify this parameter in their requests. If either the
 	// source or destination S3 bucket has Requester Pays enabled, the requester will
-	// pay for corresponding charges to copy the object. For information about
-	// downloading objects from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User
-	// Guide.
+	// pay for the corresponding charges. For information about downloading objects
+	// from Requester Pays buckets, see [Downloading Objects in Requester Pays Buckets]in the Amazon S3 User Guide.
 	//
 	// This functionality is not supported for directory buckets.
 	//
@@ -122,6 +135,41 @@ type ListObjectVersionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListObjectVersionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListObjectVersionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListObjectVersionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Delimiter != nil {
+		s.WriteString(schemas.ListObjectVersionsRequest_Delimiter, *v.Delimiter)
+	}
+	if v.EncodingType != "" {
+		s.WriteString(schemas.ListObjectVersionsRequest_EncodingType, string(v.EncodingType))
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.ListObjectVersionsRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.KeyMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsRequest_KeyMarker, *v.KeyMarker)
+	}
+	if v.MaxKeys != nil {
+		s.WriteInt32(schemas.ListObjectVersionsRequest_MaxKeys, *v.MaxKeys)
+	}
+	if v.OptionalObjectAttributes != nil {
+		serializeOptionalObjectAttributesList(s, schemas.ListObjectVersionsRequest_OptionalObjectAttributes, v.OptionalObjectAttributes)
+	}
+	if v.Prefix != nil {
+		s.WriteString(schemas.ListObjectVersionsRequest_Prefix, *v.Prefix)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.ListObjectVersionsRequest_RequestPayer, string(v.RequestPayer))
+	}
+	if v.VersionIdMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsRequest_VersionIdMarker, *v.VersionIdMarker)
+	}
+}
 func (in *ListObjectVersionsInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -135,7 +183,10 @@ type ListObjectVersionsOutput struct {
 	// calculating the number of returns.
 	CommonPrefixes []types.CommonPrefix
 
-	// Container for an object that is a delete marker.
+	// Container for an object that is a delete marker. To learn more about delete
+	// markers, see [Working with delete markers].
+	//
+	// [Working with delete markers]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html
 	DeleteMarkers []types.DeleteMarkerEntry
 
 	// The delimiter grouping the included keys. A delimiter is a character that you
@@ -185,9 +236,12 @@ type ListObjectVersionsOutput struct {
 	Prefix *string
 
 	// If present, indicates that the requester was successfully charged for the
-	// request.
+	// request. For more information, see [Using Requester Pays buckets for storage transfers and usage]in the Amazon Simple Storage Service user
+	// guide.
 	//
 	// This functionality is not supported for directory buckets.
+	//
+	// [Using Requester Pays buckets for storage transfers and usage]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html
 	RequestCharged types.RequestCharged
 
 	// Marks the last version of the key returned in a truncated response.
@@ -202,83 +256,140 @@ type ListObjectVersionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListObjectVersionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListObjectVersionsOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListObjectVersionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CommonPrefixes != nil {
+		serializeCommonPrefixList(s, schemas.ListObjectVersionsOutput_CommonPrefixes, v.CommonPrefixes)
+	}
+	if v.DeleteMarkers != nil {
+		serializeDeleteMarkers(s, schemas.ListObjectVersionsOutput_DeleteMarkers, v.DeleteMarkers)
+	}
+	if v.Delimiter != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_Delimiter, *v.Delimiter)
+	}
+	if v.EncodingType != "" {
+		s.WriteString(schemas.ListObjectVersionsOutput_EncodingType, string(v.EncodingType))
+	}
+	if v.IsTruncated != nil {
+		s.WriteBool(schemas.ListObjectVersionsOutput_IsTruncated, *v.IsTruncated)
+	}
+	if v.KeyMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_KeyMarker, *v.KeyMarker)
+	}
+	if v.MaxKeys != nil {
+		s.WriteInt32(schemas.ListObjectVersionsOutput_MaxKeys, *v.MaxKeys)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_Name, *v.Name)
+	}
+	if v.NextKeyMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_NextKeyMarker, *v.NextKeyMarker)
+	}
+	if v.NextVersionIdMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_NextVersionIdMarker, *v.NextVersionIdMarker)
+	}
+	if v.Prefix != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_Prefix, *v.Prefix)
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.ListObjectVersionsOutput_RequestCharged, string(v.RequestCharged))
+	}
+	if v.VersionIdMarker != nil {
+		s.WriteString(schemas.ListObjectVersionsOutput_VersionIdMarker, *v.VersionIdMarker)
+	}
+	if v.Versions != nil {
+		serializeObjectVersionList(s, schemas.ListObjectVersionsOutput_Versions, v.Versions)
+	}
+}
+func (v *ListObjectVersionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ListObjectVersionsOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ListObjectVersionsOutput_CommonPrefixes:
+			return deserializeCommonPrefixList(d, schemas.ListObjectVersionsOutput_CommonPrefixes, &v.CommonPrefixes)
+		case schemas.ListObjectVersionsOutput_DeleteMarkers:
+			return deserializeDeleteMarkers(d, schemas.ListObjectVersionsOutput_DeleteMarkers, &v.DeleteMarkers)
+		case schemas.ListObjectVersionsOutput_Delimiter:
+			v.Delimiter = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_Delimiter, v.Delimiter)
+		case schemas.ListObjectVersionsOutput_EncodingType:
+			var ev string
+			if err := d.ReadString(schemas.ListObjectVersionsOutput_EncodingType, &ev); err != nil {
+				return err
+			}
+			v.EncodingType = types.EncodingType(ev)
+			return nil
+		case schemas.ListObjectVersionsOutput_IsTruncated:
+			v.IsTruncated = new(bool)
+			return d.ReadBool(schemas.ListObjectVersionsOutput_IsTruncated, v.IsTruncated)
+		case schemas.ListObjectVersionsOutput_KeyMarker:
+			v.KeyMarker = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_KeyMarker, v.KeyMarker)
+		case schemas.ListObjectVersionsOutput_MaxKeys:
+			v.MaxKeys = new(int32)
+			return d.ReadInt32(schemas.ListObjectVersionsOutput_MaxKeys, v.MaxKeys)
+		case schemas.ListObjectVersionsOutput_Name:
+			v.Name = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_Name, v.Name)
+		case schemas.ListObjectVersionsOutput_NextKeyMarker:
+			v.NextKeyMarker = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_NextKeyMarker, v.NextKeyMarker)
+		case schemas.ListObjectVersionsOutput_NextVersionIdMarker:
+			v.NextVersionIdMarker = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_NextVersionIdMarker, v.NextVersionIdMarker)
+		case schemas.ListObjectVersionsOutput_Prefix:
+			v.Prefix = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_Prefix, v.Prefix)
+		case schemas.ListObjectVersionsOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.ListObjectVersionsOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		case schemas.ListObjectVersionsOutput_VersionIdMarker:
+			v.VersionIdMarker = new(string)
+			return d.ReadString(schemas.ListObjectVersionsOutput_VersionIdMarker, v.VersionIdMarker)
+		case schemas.ListObjectVersionsOutput_Versions:
+			return deserializeObjectVersionList(d, schemas.ListObjectVersionsOutput_Versions, &v.Versions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationListObjectVersionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListObjectVersions, schemas.ListObjectVersionsRequest, schemas.ListObjectVersionsOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpListObjectVersions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListObjectVersions, schemas.ListObjectVersionsRequest, schemas.ListObjectVersionsOutput), output: &ListObjectVersionsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpListObjectVersions{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ListObjectVersions"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
 		return err
 	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
 	if err = addIsExpressUserAgent(stack); err != nil {
+		return err
+	}
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpListObjectVersionsValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opListObjectVersions(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addListObjectVersionsUpdateEndpoint(stack, options); err != nil {
@@ -293,6 +404,12 @@ func (c *Client) addOperationListObjectVersionsMiddlewares(stack *middleware.Sta
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -300,6 +417,9 @@ func (c *Client) addOperationListObjectVersionsMiddlewares(stack *middleware.Sta
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -310,14 +430,6 @@ func (v *ListObjectVersionsInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opListObjectVersions(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ListObjectVersions",
-	}
 }
 
 // getListObjectVersionsBucketMember returns a pointer to string denoting a

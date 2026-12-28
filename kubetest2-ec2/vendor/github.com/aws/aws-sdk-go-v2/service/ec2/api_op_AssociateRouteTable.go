@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Associates a subnet in your VPC or an internet gateway or virtual private
@@ -52,10 +51,38 @@ type AssociateRouteTableInput struct {
 	// The ID of the internet gateway or virtual private gateway.
 	GatewayId *string
 
+	// The ID of a public IPv4 pool. A public IPv4 pool is a pool of IPv4 addresses
+	// that you've brought to Amazon Web Services with BYOIP.
+	PublicIpv4Pool *string
+
 	// The ID of the subnet.
 	SubnetId *string
 
 	noSmithyDocumentSerde
+}
+
+func (v *AssociateRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.GatewayId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_GatewayId, *v.GatewayId)
+	}
+	if v.PublicIpv4Pool != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_PublicIpv4Pool, *v.PublicIpv4Pool)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_RouteTableId, *v.RouteTableId)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_SubnetId, *v.SubnetId)
+	}
 }
 
 type AssociateRouteTableOutput struct {
@@ -73,74 +100,56 @@ type AssociateRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.AssociateRouteTableResult_AssociationId, *v.AssociationId)
+	}
+	if v.AssociationState != nil {
+		s.WriteStruct(schemas.AssociateRouteTableResult_AssociationState)
+		v.AssociationState.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateRouteTableResult_AssociationId:
+			v.AssociationId = new(string)
+			return d.ReadString(schemas.AssociateRouteTableResult_AssociationId, v.AssociationId)
+		case schemas.AssociateRouteTableResult_AssociationState:
+			v.AssociationState = &types.RouteTableAssociationState{}
+			return v.AssociationState.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateRouteTable, schemas.AssociateRouteTableRequest, schemas.AssociateRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateRouteTable, schemas.AssociateRouteTableRequest, schemas.AssociateRouteTableResult), output: &AssociateRouteTableOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateRouteTable{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "AssociateRouteTable"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpAssociateRouteTableValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opAssociateRouteTable(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -155,13 +164,8 @@ func (c *Client) addOperationAssociateRouteTableMiddlewares(stack *middleware.St
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opAssociateRouteTable(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "AssociateRouteTable",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

@@ -67,7 +67,7 @@ func runE(
 	artifacts.MustBindFlags(kubetest2Flags)
 
 	// NOTE: unknown flags are forwarded to the deployer as arguments
-	kubetest2Flags.ParseErrorsWhitelist.UnknownFlags = true
+	kubetest2Flags.ParseErrorsAllowlist.UnknownFlags = true
 
 	// parse arguments, splitting out test args (after the `--`)
 	deployerArgs, testerArgs := splitArgs(args)
@@ -100,7 +100,7 @@ func runE(
 		testerUsageCmd.SetStderr(&stderr)
 		testerUsage, err := exec.Output(testerUsageCmd)
 		if err != nil {
-			return fmt.Errorf(stderr.String())
+			return fmt.Errorf("%s", stderr.String())
 		}
 
 		usage.testerUsage = string(testerUsage)
@@ -126,6 +126,10 @@ func runE(
 		}
 	})
 
+	// Reset slice flags to avoid duplication during the second parse.
+	// Since stringSlice appends, parsing the same args twice results in doubled values.
+	opts.preTestCmd = nil
+	opts.postTestCmd = nil
 	// parse the combined deployer flags and kubetest2 flags
 	allFlags := pflag.NewFlagSet(deployerName, pflag.ContinueOnError)
 	allFlags.AddFlagSet(kubetest2Flags)
@@ -191,6 +195,9 @@ type options struct {
 	skipTestJUnitReport bool
 	runid               string
 	rundirInArtifacts   bool
+	preTestCmd          []string
+	postTestCmd         []string
+	metadata            map[string]string
 }
 
 // bindFlags registers all first class kubetest2 flags
@@ -211,6 +218,9 @@ func (o *options) bindFlags(flags *pflag.FlagSet) {
 	}
 	flags.StringVar(&o.runid, "run-id", defaultRunID, "unique identifier for a kubetest2 run")
 	flags.BoolVar(&o.rundirInArtifacts, "rundir-in-artifacts", false, `if true, the test binaries and run specific metadata will be in the ARTIFACTS`)
+	flags.StringSliceVar(&o.postTestCmd, "post-test-cmd", nil, "command and args to run after the tester, inherits the deployer environment (e.g. --post-test-cmd=post-test.sh,--flag,value)")
+	flags.StringSliceVar(&o.preTestCmd, "pre-test-cmd", nil, "command and args to run after the deployer (up) but before the tester, inherits the deployer environment (e.g. --pre-test-cmd=kubectl,apply,-f,foo.yaml)")
+	flags.StringToStringVar(&o.metadata, "metadata", nil, "extra key=value pairs to record in metadata.json, repeatable (e.g. --metadata=variant=restart)")
 }
 
 // assert that options implements deployer options
@@ -265,6 +275,18 @@ func subRunDir() string {
 
 func (o *options) RundirInArtifacts() bool {
 	return o.rundirInArtifacts
+}
+
+func (o *options) PostTestCmd() []string {
+	return o.postTestCmd
+}
+
+func (o *options) PreTestCmd() []string {
+	return o.preTestCmd
+}
+
+func (o *options) Metadata() map[string]string {
+	return o.metadata
 }
 
 // metadata used for CLI usage string

@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Modifies the configuration of the specified Amazon Web Services Verified Access
@@ -35,6 +35,9 @@ type ModifyVerifiedAccessEndpointInput struct {
 	// This member is required.
 	VerifiedAccessEndpointId *string
 
+	// The CIDR options.
+	CidrOptions *types.ModifyVerifiedAccessEndpointCidrOptions
+
 	// A unique, case-sensitive token that you provide to ensure idempotency of your
 	// modification request. For more information, see [Ensuring idempotency].
 	//
@@ -57,10 +60,57 @@ type ModifyVerifiedAccessEndpointInput struct {
 	// The network interface options.
 	NetworkInterfaceOptions *types.ModifyVerifiedAccessEndpointEniOptions
 
+	// The RDS options.
+	RdsOptions *types.ModifyVerifiedAccessEndpointRdsOptions
+
 	// The ID of the Verified Access group.
 	VerifiedAccessGroupId *string
 
 	noSmithyDocumentSerde
+}
+
+func (v *ModifyVerifiedAccessEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_CidrOptions)
+		v.CidrOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.LoadBalancerOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_LoadBalancerOptions)
+		v.LoadBalancerOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkInterfaceOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_NetworkInterfaceOptions)
+		v.NetworkInterfaceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.RdsOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_RdsOptions)
+		v.RdsOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessEndpointId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_VerifiedAccessEndpointId, *v.VerifiedAccessEndpointId)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
 }
 
 type ModifyVerifiedAccessEndpointOutput struct {
@@ -74,77 +124,53 @@ type ModifyVerifiedAccessEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessEndpoint != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointResult_VerifiedAccessEndpoint)
+		v.VerifiedAccessEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessEndpointResult_VerifiedAccessEndpoint:
+			v.VerifiedAccessEndpoint = &types.VerifiedAccessEndpoint{}
+			return v.VerifiedAccessEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpoint, schemas.ModifyVerifiedAccessEndpointRequest, schemas.ModifyVerifiedAccessEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpoint, schemas.ModifyVerifiedAccessEndpointRequest, schemas.ModifyVerifiedAccessEndpointResult), output: &ModifyVerifiedAccessEndpointOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ModifyVerifiedAccessEndpoint"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addIdempotencyToken_opModifyVerifiedAccessEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addOpModifyVerifiedAccessEndpointValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opModifyVerifiedAccessEndpoint(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -157,6 +183,9 @@ func (c *Client) addOperationModifyVerifiedAccessEndpointMiddlewares(stack *midd
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -193,12 +222,4 @@ func (m *idempotencyToken_initializeOpModifyVerifiedAccessEndpoint) HandleInitia
 }
 func addIdempotencyToken_opModifyVerifiedAccessEndpointMiddleware(stack *middleware.Stack, cfg Options) error {
 	return stack.Initialize.Add(&idempotencyToken_initializeOpModifyVerifiedAccessEndpoint{tokenProvider: cfg.IdempotencyTokenProvider}, middleware.Before)
-}
-
-func newServiceMetadataMiddleware_opModifyVerifiedAccessEndpoint(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ModifyVerifiedAccessEndpoint",
-	}
 }

@@ -4,25 +4,21 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// Creates an import volume task using metadata from the specified disk image.
-//
 // This API action supports only single-volume VMs. To import multi-volume VMs,
 // use ImportImageinstead. To import a disk to a snapshot, use ImportSnapshot instead.
 //
-// This API action is not supported by the Command Line Interface (CLI). For
-// information about using the Amazon EC2 CLI, which is deprecated, see [Importing Disks to Amazon EBS]in the
-// Amazon EC2 CLI Reference PDF file.
+// Creates an import volume task using metadata from the specified disk image.
 //
 // For information about the import manifest referenced by this API action, see [VM Import Manifest].
 //
-// [Importing Disks to Amazon EBS]: https://awsdocs.s3.amazonaws.com/EC2/ec2-clt.pdf#importing-your-volumes-into-amazon-ebs
+// This API action is not supported by the Command Line Interface (CLI).
+//
 // [VM Import Manifest]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/manifest.html
 func (c *Client) ImportVolume(ctx context.Context, params *ImportVolumeInput, optFns ...func(*Options)) (*ImportVolumeOutput, error) {
 	if params == nil {
@@ -41,11 +37,6 @@ func (c *Client) ImportVolume(ctx context.Context, params *ImportVolumeInput, op
 
 type ImportVolumeInput struct {
 
-	// The Availability Zone for the resulting EBS volume.
-	//
-	// This member is required.
-	AvailabilityZone *string
-
 	// The disk image.
 	//
 	// This member is required.
@@ -55,6 +46,16 @@ type ImportVolumeInput struct {
 	//
 	// This member is required.
 	Volume *types.VolumeDetail
+
+	// The Availability Zone for the resulting EBS volume.
+	//
+	// Either AvailabilityZone or AvailabilityZoneId must be specified, but not both.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone for the resulting EBS volume.
+	//
+	// Either AvailabilityZone or AvailabilityZoneId must be specified, but not both.
+	AvailabilityZoneId *string
 
 	// A description of the volume.
 	Description *string
@@ -68,6 +69,37 @@ type ImportVolumeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportVolumeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportVolumeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportVolumeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.ImportVolumeRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.ImportVolumeRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ImportVolumeRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportVolumeRequest_DryRun, *v.DryRun)
+	}
+	if v.Image != nil {
+		s.WriteStruct(schemas.ImportVolumeRequest_Image)
+		v.Image.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Volume != nil {
+		s.WriteStruct(schemas.ImportVolumeRequest_Volume)
+		v.Volume.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type ImportVolumeOutput struct {
 
 	// Information about the conversion task.
@@ -79,74 +111,50 @@ type ImportVolumeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportVolumeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportVolumeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportVolumeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConversionTask != nil {
+		s.WriteStruct(schemas.ImportVolumeResult_ConversionTask)
+		v.ConversionTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ImportVolumeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportVolumeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportVolumeResult_ConversionTask:
+			v.ConversionTask = &types.ConversionTask{}
+			return v.ConversionTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportVolumeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportVolume, schemas.ImportVolumeRequest, schemas.ImportVolumeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportVolume, schemas.ImportVolumeRequest, schemas.ImportVolumeResult), output: &ImportVolumeOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportVolume{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ImportVolume"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpImportVolumeValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opImportVolume(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -161,13 +169,8 @@ func (c *Client) addOperationImportVolumeMiddlewares(stack *middleware.Stack, op
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opImportVolume(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ImportVolume",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }
