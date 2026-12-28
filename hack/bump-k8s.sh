@@ -16,6 +16,10 @@ popd >/dev/null
 git reset --hard HEAD && git clean -xdff
 
 export GOPROXY=direct
+for m in "${KUBE_ROOT}"staging/src/k8s.io/*/go.mod; do
+  m=$(basename "$(dirname "${m}")")
+  go mod edit -replace "k8s.io/${m}=../../k8s.io/kubernetes/staging/src/k8s.io/${m}"
+done
 go get k8s.io/kubernetes@HEAD
 go mod tidy
 go mod vendor
