@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // This action is deprecated.
@@ -16,10 +15,9 @@ import (
 // Moves an Elastic IP address from the EC2-Classic platform to the EC2-VPC
 // platform. The Elastic IP address must be allocated to your account for more than
 // 24 hours, and it must not be associated with an instance. After the Elastic IP
-// address is moved, it is no longer available for use in the EC2-Classic platform,
-// unless you move it back using the RestoreAddressToClassicrequest. You cannot move an Elastic IP
-// address that was originally allocated for use in the EC2-VPC platform to the
-// EC2-Classic platform.
+// address is moved, it is no longer available for use in the EC2-Classic platform.
+// You cannot move an Elastic IP address that was originally allocated for use in
+// the EC2-VPC platform to the EC2-Classic platform.
 func (c *Client) MoveAddressToVpc(ctx context.Context, params *MoveAddressToVpcInput, optFns ...func(*Options)) (*MoveAddressToVpcOutput, error) {
 	if params == nil {
 		params = &MoveAddressToVpcInput{}
@@ -51,6 +49,21 @@ type MoveAddressToVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveAddressToVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveAddressToVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveAddressToVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.MoveAddressToVpcRequest_DryRun, *v.DryRun)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.MoveAddressToVpcRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type MoveAddressToVpcOutput struct {
 
 	// The allocation ID for the Elastic IP address.
@@ -65,74 +78,58 @@ type MoveAddressToVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveAddressToVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveAddressToVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveAddressToVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.MoveAddressToVpcResult_AllocationId, *v.AllocationId)
+	}
+	if v.Status != "" {
+		s.WriteString(schemas.MoveAddressToVpcResult_Status, string(v.Status))
+	}
+}
+func (v *MoveAddressToVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.MoveAddressToVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.MoveAddressToVpcResult_AllocationId:
+			v.AllocationId = new(string)
+			return d.ReadString(schemas.MoveAddressToVpcResult_AllocationId, v.AllocationId)
+		case schemas.MoveAddressToVpcResult_Status:
+			var ev string
+			if err := d.ReadString(schemas.MoveAddressToVpcResult_Status, &ev); err != nil {
+				return err
+			}
+			v.Status = types.Status(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationMoveAddressToVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveAddressToVpc, schemas.MoveAddressToVpcRequest, schemas.MoveAddressToVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpMoveAddressToVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveAddressToVpc, schemas.MoveAddressToVpcRequest, schemas.MoveAddressToVpcResult), output: &MoveAddressToVpcOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpMoveAddressToVpc{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "MoveAddressToVpc"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpMoveAddressToVpcValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opMoveAddressToVpc(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -147,13 +144,8 @@ func (c *Client) addOperationMoveAddressToVpcMiddlewares(stack *middleware.Stack
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opMoveAddressToVpc(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "MoveAddressToVpc",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

@@ -4,10 +4,9 @@ package iam
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/iam/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Generates a report for service last accessed data for Organizations. You can
@@ -43,9 +42,9 @@ import (
 // authoritative source for information about all API calls and whether they were
 // successful or denied access. For more information, see [Logging IAM events with CloudTrail]in the IAM User Guide.
 //
-// This operation returns a JobId . Use this parameter in the GetOrganizationsAccessReport operation to check
+// This operation returns a JobId . Use this parameter in the [GetOrganizationsAccessReport] operation to check
 // the status of the report generation. To check the status of this request, use
-// the JobId parameter in the GetOrganizationsAccessReport operation and test the JobStatus response
+// the JobId parameter in the [GetOrganizationsAccessReport] operation and test the JobStatus response
 // parameter. When the job is complete, you can retrieve the report.
 //
 // To generate a service last accessed data report for entities, specify an entity
@@ -120,6 +119,7 @@ import (
 // [Logging IAM events with CloudTrail]: https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html
 // [Refining permissions using service last accessed data]: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_access-advisor.html
 // [Reducing permissions using service last accessed data]: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_access-advisor.html
+// [GetOrganizationsAccessReport]: https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetOrganizationsAccessReport.html
 // [Evaluating policies]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html#policy-eval-basics
 // [Reducing policy scope by viewing user activity]: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_access-advisor.html
 func (c *Client) GenerateOrganizationsAccessReport(ctx context.Context, params *GenerateOrganizationsAccessReportInput, optFns ...func(*Options)) (*GenerateOrganizationsAccessReportOutput, error) {
@@ -159,9 +159,26 @@ type GenerateOrganizationsAccessReportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GenerateOrganizationsAccessReportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GenerateOrganizationsAccessReportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GenerateOrganizationsAccessReportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EntityPath != nil {
+		s.WriteString(schemas.GenerateOrganizationsAccessReportRequest_EntityPath, *v.EntityPath)
+	}
+	if v.OrganizationsPolicyId != nil {
+		s.WriteString(schemas.GenerateOrganizationsAccessReportRequest_OrganizationsPolicyId, *v.OrganizationsPolicyId)
+	}
+}
+
 type GenerateOrganizationsAccessReportOutput struct {
 
-	// The job identifier that you can use in the GetOrganizationsAccessReport operation.
+	// The job identifier that you can use in the [GetOrganizationsAccessReport] operation.
+	//
+	// [GetOrganizationsAccessReport]: https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetOrganizationsAccessReport.html
 	JobId *string
 
 	// Metadata pertaining to the operation's result.
@@ -170,74 +187,48 @@ type GenerateOrganizationsAccessReportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GenerateOrganizationsAccessReportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GenerateOrganizationsAccessReportResponse)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GenerateOrganizationsAccessReportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.JobId != nil {
+		s.WriteString(schemas.GenerateOrganizationsAccessReportResponse_JobId, *v.JobId)
+	}
+}
+func (v *GenerateOrganizationsAccessReportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GenerateOrganizationsAccessReportResponse, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GenerateOrganizationsAccessReportResponse_JobId:
+			v.JobId = new(string)
+			return d.ReadString(schemas.GenerateOrganizationsAccessReportResponse_JobId, v.JobId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGenerateOrganizationsAccessReportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GenerateOrganizationsAccessReport, schemas.GenerateOrganizationsAccessReportRequest, schemas.GenerateOrganizationsAccessReportResponse)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsAwsquery_serializeOpGenerateOrganizationsAccessReport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GenerateOrganizationsAccessReport, schemas.GenerateOrganizationsAccessReportRequest, schemas.GenerateOrganizationsAccessReportResponse), output: &GenerateOrganizationsAccessReportOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsAwsquery_deserializeOpGenerateOrganizationsAccessReport{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GenerateOrganizationsAccessReport"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpGenerateOrganizationsAccessReportValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGenerateOrganizationsAccessReport(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -252,13 +243,8 @@ func (c *Client) addOperationGenerateOrganizationsAccessReportMiddlewares(stack 
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opGenerateOrganizationsAccessReport(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GenerateOrganizationsAccessReport",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

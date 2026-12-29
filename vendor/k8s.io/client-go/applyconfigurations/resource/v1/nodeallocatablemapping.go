@@ -28,7 +28,10 @@ import (
 //
 // NodeAllocatableMapping defines how a DRA allocation directly translates into a node allocatable resource quantity.
 // The mapping can be derived from either the count of allocated devices (via deviceMultiplier) or the specific capacity consumed (via capacityKey and capacityMultiplier). These options are mutually exclusive.
-// Kubelet adds this mapped resource quantity from claim to both requests and limits at the pod-level cgroup, and to limits at the container-level cgroup for each container referencing the claim.
+// The scheduler records the mapped quantity in the pod's `status.extraNodeAllocatableResources`: once in the
+// requests and limits of the pod level entry, and in the limits of the container entry of each container
+// referencing the claim, so that each of these containers can use all of it while the pod level entry caps
+// their total usage.
 type NodeAllocatableMappingApplyConfiguration struct {
 	// capacityKey references a capacity name defined as a key in the
 	// `spec.devices[*].capacity` map. When this field is set, the value associated with
@@ -36,11 +39,17 @@ type NodeAllocatableMappingApplyConfiguration struct {
 	// (for a specific claim allocation) determines the base quantity for
 	// the node allocatable resource. `capacityMultiplier` must also be set and is
 	// multiplied with the base quantity.
+	//
 	// For example, if `spec.devices[*].capacity` has an entry "dra.example.com/memory": "128Gi",
 	// and this field is set to "dra.example.com/memory", then for a claim allocation
 	// that consumes { "dra.example.com/memory": "4Gi" } the base quantity for the
 	// node allocatable resource mapping will be "4Gi".
 	// The final node allocatable resource amount is `consumedCapacity[capacityKey]` * `capacityMultiplier`.
+	//
+	// In this example, "dra.example.com/memory" is a fictional standardized capacity name.
+	// For driver-specific capacities the driver name can be omitted.
+	// As defined for consumedCapacity, the capacity consumption may be recorded
+	// there with or without the driver name.
 	CapacityKey *resourcev1.QualifiedName `json:"capacityKey,omitempty"`
 	// capacityMultiplier is used as a multiplier for the allocated capacity consumed.
 	// It is only valid if `capacityKey` is set.

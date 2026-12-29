@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"time"
 )
@@ -72,15 +71,23 @@ type DescribeVolumesInput struct {
 	//
 	//   - availability-zone - The Availability Zone in which the volume was created.
 	//
+	//   - availability-zone-id - The ID of the Availability Zone in which the volume
+	//   was created.
+	//
 	//   - create-time - The time stamp when the volume was created.
 	//
 	//   - encrypted - Indicates whether the volume is encrypted ( true | false )
 	//
+	//   - fast-restored - Indicates whether the volume was created from a snapshot
+	//   that is enabled for fast snapshot restore ( true | false ).
+	//
 	//   - multi-attach-enabled - Indicates whether the volume is enabled for
 	//   Multi-Attach ( true | false )
 	//
-	//   - fast-restored - Indicates whether the volume was created from a snapshot
-	//   that is enabled for fast snapshot restore ( true | false ).
+	//   - operator.managed - A Boolean that indicates whether this is a managed volume.
+	//
+	//   - operator.principal - The principal that manages the volume. Only valid for
+	//   managed volumes, where managed is true .
 	//
 	//   - size - The size of the volume, in GiB.
 	//
@@ -99,9 +106,14 @@ type DescribeVolumesInput struct {
 	//
 	//   - volume-id - The volume ID.
 	//
-	//   - volume-type - The Amazon EBS volume type ( gp2 | gp3 | io1 | io2 | st1 | sc1
-	//   | standard )
+	//   - volume-type - The Amazon EBS volume type ( gp2 | gp3 | gp3a | io1 | io2 |
+	//   io2a | st1 | sc1 | standard )
 	Filters []types.Filter
+
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
 
 	// The maximum number of items to return for this request. To get the next page of
 	// items, make another request with the token returned in the output. For more
@@ -120,6 +132,33 @@ type DescribeVolumesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVolumesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVolumesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeVolumesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVolumesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumesRequest_NextToken, *v.NextToken)
+	}
+	if v.VolumeIds != nil {
+		serializeVolumeIdStringList(s, schemas.DescribeVolumesRequest_VolumeIds, v.VolumeIds)
+	}
+}
+
 type DescribeVolumesOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -135,71 +174,50 @@ type DescribeVolumesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumesResult_NextToken, *v.NextToken)
+	}
+	if v.Volumes != nil {
+		serializeVolumeList(s, schemas.DescribeVolumesResult_Volumes, v.Volumes)
+	}
+}
+func (v *DescribeVolumesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVolumesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVolumesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVolumesResult_NextToken, v.NextToken)
+		case schemas.DescribeVolumesResult_Volumes:
+			return deserializeVolumeList(d, schemas.DescribeVolumesResult_Volumes, &v.Volumes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVolumesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumes, schemas.DescribeVolumesRequest, schemas.DescribeVolumesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumes, schemas.DescribeVolumesRequest, schemas.DescribeVolumesResult), output: &DescribeVolumesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVolumes{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeVolumes"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeVolumes(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -212,6 +230,9 @@ func (c *Client) addOperationDescribeVolumesMiddlewares(stack *middleware.Stack,
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -418,6 +439,9 @@ func volumeAvailableStateRetryable(ctx context.Context, input *DescribeVolumesIn
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -613,6 +637,9 @@ func volumeDeletedStateRetryable(ctx context.Context, input *DescribeVolumesInpu
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -816,6 +843,9 @@ func volumeInUseStateRetryable(ctx context.Context, input *DescribeVolumesInput,
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -915,11 +945,3 @@ type DescribeVolumesAPIClient interface {
 }
 
 var _ DescribeVolumesAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeVolumes(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeVolumes",
-	}
-}

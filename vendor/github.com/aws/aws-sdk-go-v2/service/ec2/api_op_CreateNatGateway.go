@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Creates a NAT gateway in the specified subnet. This action creates a network
@@ -38,7 +38,7 @@ import (
 // VPC User Guide.
 //
 // [NAT gateways]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html
-// [Allocate an Elastic IP address]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-eips.html#allocate-eip
+// [Allocate an Elastic IP address]: https://docs.aws.amazon.com/vpc/latest/userguide/WorkWithEIPs.html
 func (c *Client) CreateNatGateway(ctx context.Context, params *CreateNatGatewayInput, optFns ...func(*Options)) (*CreateNatGatewayOutput, error) {
 	if params == nil {
 		params = &CreateNatGatewayInput{}
@@ -56,16 +56,42 @@ func (c *Client) CreateNatGateway(ctx context.Context, params *CreateNatGatewayI
 
 type CreateNatGatewayInput struct {
 
-	// The ID of the subnet in which to create the NAT gateway.
-	//
-	// This member is required.
-	SubnetId *string
-
 	// [Public NAT gateways only] The allocation ID of an Elastic IP address to
 	// associate with the NAT gateway. You cannot specify an Elastic IP address with a
 	// private NAT gateway. If the Elastic IP address is associated with another
 	// resource, you must first disassociate it.
 	AllocationId *string
+
+	// Specifies whether to create a zonal (single-AZ) or regional (multi-AZ) NAT
+	// gateway. Defaults to zonal .
+	//
+	// A zonal NAT gateway is a NAT Gateway that provides redundancy and scalability
+	// within a single availability zone. A regional NAT gateway is a single NAT
+	// Gateway that works across multiple availability zones (AZs) in your VPC,
+	// providing redundancy, scalability and availability across all the AZs in a
+	// Region.
+	//
+	// For more information, see [Regional NAT gateways for automatic multi-AZ expansion] in the Amazon VPC User Guide.
+	//
+	// [Regional NAT gateways for automatic multi-AZ expansion]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html
+	AvailabilityMode types.AvailabilityMode
+
+	// For regional NAT gateways only: Specifies which Availability Zones you want the
+	// NAT gateway to support and the Elastic IP addresses (EIPs) to use in each AZ.
+	// The regional NAT gateway uses these EIPs to handle outbound NAT traffic from
+	// their respective AZs. If not specified, the NAT gateway will automatically
+	// expand to new AZs and associate EIPs upon detection of an elastic network
+	// interface. If you specify this parameter, auto-expansion is disabled and you
+	// must manually manage AZ coverage.
+	//
+	// A regional NAT gateway is a single NAT Gateway that works across multiple
+	// availability zones (AZs) in your VPC, providing redundancy, scalability and
+	// availability across all the AZs in a Region.
+	//
+	// For more information, see [Regional NAT gateways for automatic multi-AZ expansion] in the Amazon VPC User Guide.
+	//
+	// [Regional NAT gateways for automatic multi-AZ expansion]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html
+	AvailabilityZoneAddresses []types.AvailabilityZoneAddress
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
 	// the request. For more information, see [Ensuring idempotency].
@@ -92,26 +118,80 @@ type CreateNatGatewayInput struct {
 	// Secondary EIP allocation IDs. For more information, see [Create a NAT gateway] in the Amazon VPC User
 	// Guide.
 	//
-	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html#nat-gateway-creating
+	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html
 	SecondaryAllocationIds []string
 
 	// [Private NAT gateway only] The number of secondary private IPv4 addresses you
 	// want to assign to the NAT gateway. For more information about secondary
 	// addresses, see [Create a NAT gateway]in the Amazon VPC User Guide.
 	//
-	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html#nat-gateway-creating
+	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html
 	SecondaryPrivateIpAddressCount *int32
 
 	// Secondary private IPv4 addresses. For more information about secondary
 	// addresses, see [Create a NAT gateway]in the Amazon VPC User Guide.
 	//
-	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html#nat-gateway-creating
+	// [Create a NAT gateway]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html
 	SecondaryPrivateIpAddresses []string
+
+	// The ID of the subnet in which to create the NAT gateway.
+	SubnetId *string
 
 	// The tags to assign to the NAT gateway.
 	TagSpecifications []types.TagSpecification
 
+	// The ID of the VPC where you want to create a regional NAT gateway.
+	VpcId *string
+
 	noSmithyDocumentSerde
+}
+
+func (v *CreateNatGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNatGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNatGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.CreateNatGatewayRequest_AllocationId, *v.AllocationId)
+	}
+	if v.AvailabilityMode != "" {
+		s.WriteString(schemas.CreateNatGatewayRequest_AvailabilityMode, string(v.AvailabilityMode))
+	}
+	if v.AvailabilityZoneAddresses != nil {
+		serializeAvailabilityZoneAddresses(s, schemas.CreateNatGatewayRequest_AvailabilityZoneAddresses, v.AvailabilityZoneAddresses)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNatGatewayRequest_ClientToken, *v.ClientToken)
+	}
+	if v.ConnectivityType != "" {
+		s.WriteString(schemas.CreateNatGatewayRequest_ConnectivityType, string(v.ConnectivityType))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateNatGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.PrivateIpAddress != nil {
+		s.WriteString(schemas.CreateNatGatewayRequest_PrivateIpAddress, *v.PrivateIpAddress)
+	}
+	if v.SecondaryAllocationIds != nil {
+		serializeAllocationIdList(s, schemas.CreateNatGatewayRequest_SecondaryAllocationIds, v.SecondaryAllocationIds)
+	}
+	if v.SecondaryPrivateIpAddressCount != nil {
+		s.WriteInt32(schemas.CreateNatGatewayRequest_SecondaryPrivateIpAddressCount, *v.SecondaryPrivateIpAddressCount)
+	}
+	if v.SecondaryPrivateIpAddresses != nil {
+		serializeIpList(s, schemas.CreateNatGatewayRequest_SecondaryPrivateIpAddresses, v.SecondaryPrivateIpAddresses)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.CreateNatGatewayRequest_SubnetId, *v.SubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateNatGatewayRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateNatGatewayRequest_VpcId, *v.VpcId)
+	}
 }
 
 type CreateNatGatewayOutput struct {
@@ -129,77 +209,56 @@ type CreateNatGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNatGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNatGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNatGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNatGatewayResult_ClientToken, *v.ClientToken)
+	}
+	if v.NatGateway != nil {
+		s.WriteStruct(schemas.CreateNatGatewayResult_NatGateway)
+		v.NatGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateNatGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateNatGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateNatGatewayResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateNatGatewayResult_ClientToken, v.ClientToken)
+		case schemas.CreateNatGatewayResult_NatGateway:
+			v.NatGateway = &types.NatGateway{}
+			return v.NatGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateNatGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNatGateway, schemas.CreateNatGatewayRequest, schemas.CreateNatGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateNatGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNatGateway, schemas.CreateNatGatewayRequest, schemas.CreateNatGatewayResult), output: &CreateNatGatewayOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateNatGateway{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CreateNatGateway"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addIdempotencyToken_opCreateNatGatewayMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addOpCreateNatGatewayValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCreateNatGateway(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -212,6 +271,9 @@ func (c *Client) addOperationCreateNatGatewayMiddlewares(stack *middleware.Stack
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -248,12 +310,4 @@ func (m *idempotencyToken_initializeOpCreateNatGateway) HandleInitialize(ctx con
 }
 func addIdempotencyToken_opCreateNatGatewayMiddleware(stack *middleware.Stack, cfg Options) error {
 	return stack.Initialize.Add(&idempotencyToken_initializeOpCreateNatGateway{tokenProvider: cfg.IdempotencyTokenProvider}, middleware.Before)
-}
-
-func newServiceMetadataMiddleware_opCreateNatGateway(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CreateNatGateway",
-	}
 }

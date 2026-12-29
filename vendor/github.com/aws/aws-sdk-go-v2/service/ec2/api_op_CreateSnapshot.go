@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
@@ -16,11 +15,17 @@ import (
 // snapshots for backups, to make copies of EBS volumes, and to save data before
 // shutting down an instance.
 //
-// You can create snapshots of volumes in a Region and volumes on an Outpost. If
-// you create a snapshot of a volume in a Region, the snapshot must be stored in
-// the same Region as the volume. If you create a snapshot of a volume on an
-// Outpost, the snapshot can be stored on the same Outpost as the volume, or in the
-// Region for that Outpost.
+// The location of the source EBS volume determines where you can create the
+// snapshot.
+//
+//   - If the source volume is in a Region, you must create the snapshot in the
+//     same Region as the volume.
+//
+//   - If the source volume is in a Local Zone, you can create the snapshot in the
+//     same Local Zone or in its parent Amazon Web Services Region.
+//
+//   - If the source volume is on an Outpost, you can create the snapshot on the
+//     same Outpost or in its parent Amazon Web Services Region.
 //
 // When a snapshot is created, any Amazon Web Services Marketplace product codes
 // that are associated with the source volume are propagated to the snapshot.
@@ -41,16 +46,9 @@ import (
 // Snapshots that are taken from encrypted volumes are automatically encrypted.
 // Volumes that are created from encrypted snapshots are also automatically
 // encrypted. Your encrypted volumes and any associated snapshots always remain
-// protected.
+// protected. For more information, see [Amazon EBS encryption]in the Amazon EBS User Guide.
 //
-// You can tag your snapshots during creation. For more information, see [Tag your Amazon EC2 resources] in the
-// Amazon EC2 User Guide.
-//
-// For more information, see [Amazon EBS] and [Amazon EBS encryption] in the Amazon EBS User Guide.
-//
-// [Amazon EBS]: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 // [Amazon EBS encryption]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html
-// [Tag your Amazon EC2 resources]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Tags.html
 func (c *Client) CreateSnapshot(ctx context.Context, params *CreateSnapshotInput, optFns ...func(*Options)) (*CreateSnapshotOutput, error) {
 	if params == nil {
 		params = &CreateSnapshotInput{}
@@ -82,19 +80,27 @@ type CreateSnapshotInput struct {
 	// UnauthorizedOperation .
 	DryRun *bool
 
-	// The Amazon Resource Name (ARN) of the Outpost on which to create a local
-	// snapshot.
+	// Only supported for volumes in Local Zones. If the source volume is not in a
+	// Local Zone, omit this parameter.
 	//
-	//   - To create a snapshot of a volume in a Region, omit this parameter. The
-	//   snapshot is created in the same Region as the volume.
+	//   - To create a local snapshot in the same Local Zone as the source volume,
+	//   specify local .
 	//
-	//   - To create a snapshot of a volume on an Outpost and store the snapshot in
-	//   the Region, omit this parameter. The snapshot is created in the Region for the
-	//   Outpost.
+	//   - To create a regional snapshot in the parent Region of the Local Zone,
+	//   specify regional or omit this parameter.
 	//
-	//   - To create a snapshot of a volume on an Outpost and store the snapshot on an
-	//   Outpost, specify the ARN of the destination Outpost. The snapshot must be
-	//   created on the same Outpost as the volume.
+	// Default value: regional
+	Location types.SnapshotLocationEnum
+
+	// Only supported for volumes on Outposts. If the source volume is not on an
+	// Outpost, omit this parameter.
+	//
+	//   - To create the snapshot on the same Outpost as the source volume, specify
+	//   the ARN of that Outpost. The snapshot must be created on the same Outpost as the
+	//   volume.
+	//
+	//   - To create the snapshot in the parent Region of the Outpost, omit this
+	//   parameter.
 	//
 	// For more information, see [Create local snapshots from volumes on an Outpost] in the Amazon EBS User Guide.
 	//
@@ -107,8 +113,50 @@ type CreateSnapshotInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSnapshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSnapshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSnapshotRequest_DryRun, *v.DryRun)
+	}
+	if v.Location != "" {
+		s.WriteString(schemas.CreateSnapshotRequest_Location, string(v.Location))
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSnapshotRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_VolumeId, *v.VolumeId)
+	}
+}
+
 // Describes a snapshot.
 type CreateSnapshotOutput struct {
+
+	// The additional KMS keys that are associated with the snapshot.
+	AssociatedKmsKeys []types.AssociatedKmsKey
+
+	// The Availability Zone or Local Zone of the snapshot. For example, us-west-1a
+	// (Availability Zone) or us-west-2-lax-1a (Local Zone).
+	AvailabilityZone *string
+
+	// Only for snapshot copies created with time-based snapshot copy operations.
+	//
+	// The completion duration requested for the time-based snapshot copy operation.
+	CompletionDurationMinutes *int32
+
+	// The time stamp when the snapshot was completed.
+	CompletionTime *time.Time
 
 	// The data encryption key identifier for the snapshot. This value is a unique
 	// identifier that corresponds to the data encryption key that was used to encrypt
@@ -123,6 +171,13 @@ type CreateSnapshotOutput struct {
 
 	// Indicates whether the snapshot is encrypted.
 	Encrypted *bool
+
+	// The full size of the snapshot, in bytes.
+	//
+	// This is not the incremental size of the snapshot. This is the full snapshot
+	// size and represents the size of all the blocks that were written to the source
+	// volume at the time the snapshot was created.
+	FullSnapshotSizeInBytes *int64
 
 	// The Amazon Resource Name (ARN) of the KMS key that was used to protect the
 	// volume encryption key for the parent volume.
@@ -177,8 +232,23 @@ type CreateSnapshotOutput struct {
 	// Any tags assigned to the snapshot.
 	Tags []types.Tag
 
+	// Only for snapshot copies.
+	//
+	// Indicates whether the snapshot copy was created with a standard or time-based
+	// snapshot copy operation. Time-based snapshot copy operations complete within the
+	// completion duration specified in the request. Standard snapshot copy operations
+	// are completed on a best-effort basis.
+	//
+	//   - standard - The snapshot copy was created with a standard snapshot copy
+	//   operation.
+	//
+	//   - time-based - The snapshot copy was created with a time-based snapshot copy
+	//   operation.
+	TransferType types.TransferType
+
 	// The ID of the volume that was used to create the snapshot. Snapshots created by
-	// the CopySnapshotaction have an arbitrary volume ID that should not be used for any purpose.
+	// a copy snapshot operation have an arbitrary volume ID that you should not use
+	// for any purpose.
 	VolumeId *string
 
 	// The size of the volume, in GiB.
@@ -190,74 +260,200 @@ type CreateSnapshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSnapshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.Snapshot)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociatedKmsKeys != nil {
+		serializeAssociatedKmsKeySet(s, schemas.Snapshot_AssociatedKmsKeys, v.AssociatedKmsKeys)
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.Snapshot_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.CompletionDurationMinutes != nil {
+		s.WriteInt32(schemas.Snapshot_CompletionDurationMinutes, *v.CompletionDurationMinutes)
+	}
+	if v.CompletionTime != nil {
+		s.WriteTime(schemas.Snapshot_CompletionTime, *v.CompletionTime)
+	}
+	if v.DataEncryptionKeyId != nil {
+		s.WriteString(schemas.Snapshot_DataEncryptionKeyId, *v.DataEncryptionKeyId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.Snapshot_Description, *v.Description)
+	}
+	if v.Encrypted != nil {
+		s.WriteBool(schemas.Snapshot_Encrypted, *v.Encrypted)
+	}
+	if v.FullSnapshotSizeInBytes != nil {
+		s.WriteInt64(schemas.Snapshot_FullSnapshotSizeInBytes, *v.FullSnapshotSizeInBytes)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.Snapshot_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.Snapshot_OutpostArn, *v.OutpostArn)
+	}
+	if v.OwnerAlias != nil {
+		s.WriteString(schemas.Snapshot_OwnerAlias, *v.OwnerAlias)
+	}
+	if v.OwnerId != nil {
+		s.WriteString(schemas.Snapshot_OwnerId, *v.OwnerId)
+	}
+	if v.Progress != nil {
+		s.WriteString(schemas.Snapshot_Progress, *v.Progress)
+	}
+	if v.RestoreExpiryTime != nil {
+		s.WriteTime(schemas.Snapshot_RestoreExpiryTime, *v.RestoreExpiryTime)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.Snapshot_SnapshotId, *v.SnapshotId)
+	}
+	if v.SseType != "" {
+		s.WriteString(schemas.Snapshot_SseType, string(v.SseType))
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.Snapshot_StartTime, *v.StartTime)
+	}
+	if v.State != "" {
+		s.WriteString(schemas.Snapshot_State, string(v.State))
+	}
+	if v.StateMessage != nil {
+		s.WriteString(schemas.Snapshot_StateMessage, *v.StateMessage)
+	}
+	if v.StorageTier != "" {
+		s.WriteString(schemas.Snapshot_StorageTier, string(v.StorageTier))
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.Snapshot_Tags, v.Tags)
+	}
+	if v.TransferType != "" {
+		s.WriteString(schemas.Snapshot_TransferType, string(v.TransferType))
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.Snapshot_VolumeId, *v.VolumeId)
+	}
+	if v.VolumeSize != nil {
+		s.WriteInt32(schemas.Snapshot_VolumeSize, *v.VolumeSize)
+	}
+}
+func (v *CreateSnapshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.Snapshot, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.Snapshot_AssociatedKmsKeys:
+			return deserializeAssociatedKmsKeySet(d, schemas.Snapshot_AssociatedKmsKeys, &v.AssociatedKmsKeys)
+		case schemas.Snapshot_AvailabilityZone:
+			v.AvailabilityZone = new(string)
+			return d.ReadString(schemas.Snapshot_AvailabilityZone, v.AvailabilityZone)
+		case schemas.Snapshot_CompletionDurationMinutes:
+			v.CompletionDurationMinutes = new(int32)
+			return d.ReadInt32(schemas.Snapshot_CompletionDurationMinutes, v.CompletionDurationMinutes)
+		case schemas.Snapshot_CompletionTime:
+			v.CompletionTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_CompletionTime, v.CompletionTime)
+		case schemas.Snapshot_DataEncryptionKeyId:
+			v.DataEncryptionKeyId = new(string)
+			return d.ReadString(schemas.Snapshot_DataEncryptionKeyId, v.DataEncryptionKeyId)
+		case schemas.Snapshot_Description:
+			v.Description = new(string)
+			return d.ReadString(schemas.Snapshot_Description, v.Description)
+		case schemas.Snapshot_Encrypted:
+			v.Encrypted = new(bool)
+			return d.ReadBool(schemas.Snapshot_Encrypted, v.Encrypted)
+		case schemas.Snapshot_FullSnapshotSizeInBytes:
+			v.FullSnapshotSizeInBytes = new(int64)
+			return d.ReadInt64(schemas.Snapshot_FullSnapshotSizeInBytes, v.FullSnapshotSizeInBytes)
+		case schemas.Snapshot_KmsKeyId:
+			v.KmsKeyId = new(string)
+			return d.ReadString(schemas.Snapshot_KmsKeyId, v.KmsKeyId)
+		case schemas.Snapshot_OutpostArn:
+			v.OutpostArn = new(string)
+			return d.ReadString(schemas.Snapshot_OutpostArn, v.OutpostArn)
+		case schemas.Snapshot_OwnerAlias:
+			v.OwnerAlias = new(string)
+			return d.ReadString(schemas.Snapshot_OwnerAlias, v.OwnerAlias)
+		case schemas.Snapshot_OwnerId:
+			v.OwnerId = new(string)
+			return d.ReadString(schemas.Snapshot_OwnerId, v.OwnerId)
+		case schemas.Snapshot_Progress:
+			v.Progress = new(string)
+			return d.ReadString(schemas.Snapshot_Progress, v.Progress)
+		case schemas.Snapshot_RestoreExpiryTime:
+			v.RestoreExpiryTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_RestoreExpiryTime, v.RestoreExpiryTime)
+		case schemas.Snapshot_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.Snapshot_SnapshotId, v.SnapshotId)
+		case schemas.Snapshot_SseType:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_SseType, &ev); err != nil {
+				return err
+			}
+			v.SseType = types.SSEType(ev)
+			return nil
+		case schemas.Snapshot_StartTime:
+			v.StartTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_StartTime, v.StartTime)
+		case schemas.Snapshot_State:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SnapshotState(ev)
+			return nil
+		case schemas.Snapshot_StateMessage:
+			v.StateMessage = new(string)
+			return d.ReadString(schemas.Snapshot_StateMessage, v.StateMessage)
+		case schemas.Snapshot_StorageTier:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_StorageTier, &ev); err != nil {
+				return err
+			}
+			v.StorageTier = types.StorageTier(ev)
+			return nil
+		case schemas.Snapshot_Tags:
+			return deserializeTagList(d, schemas.Snapshot_Tags, &v.Tags)
+		case schemas.Snapshot_TransferType:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_TransferType, &ev); err != nil {
+				return err
+			}
+			v.TransferType = types.TransferType(ev)
+			return nil
+		case schemas.Snapshot_VolumeId:
+			v.VolumeId = new(string)
+			return d.ReadString(schemas.Snapshot_VolumeId, v.VolumeId)
+		case schemas.Snapshot_VolumeSize:
+			v.VolumeSize = new(int32)
+			return d.ReadInt32(schemas.Snapshot_VolumeSize, v.VolumeSize)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSnapshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshot, schemas.CreateSnapshotRequest, schemas.Snapshot)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshot, schemas.CreateSnapshotRequest, schemas.Snapshot), output: &CreateSnapshotOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSnapshot{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "CreateSnapshot"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpCreateSnapshotValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opCreateSnapshot(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -272,13 +468,8 @@ func (c *Client) addOperationCreateSnapshotMiddlewares(stack *middleware.Stack, 
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opCreateSnapshot(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "CreateSnapshot",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

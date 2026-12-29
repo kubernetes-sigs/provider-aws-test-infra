@@ -4,11 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Deletes one or more versions of a launch template.
@@ -24,7 +23,7 @@ import (
 //
 // For more information, see [Delete a launch template version] in the Amazon EC2 User Guide.
 //
-// [Delete a launch template version]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-launch-template-versions.html#delete-launch-template-version
+// [Delete a launch template version]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/delete-launch-template.html#delete-launch-template-version
 func (c *Client) DeleteLaunchTemplateVersions(ctx context.Context, params *DeleteLaunchTemplateVersionsInput, optFns ...func(*Options)) (*DeleteLaunchTemplateVersionsOutput, error) {
 	if params == nil {
 		params = &DeleteLaunchTemplateVersionsInput{}
@@ -69,6 +68,27 @@ type DeleteLaunchTemplateVersionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLaunchTemplateVersionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLaunchTemplateVersionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLaunchTemplateVersionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLaunchTemplateVersionsRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchTemplateId != nil {
+		s.WriteString(schemas.DeleteLaunchTemplateVersionsRequest_LaunchTemplateId, *v.LaunchTemplateId)
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.DeleteLaunchTemplateVersionsRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+	if v.Versions != nil {
+		serializeVersionStringList(s, schemas.DeleteLaunchTemplateVersionsRequest_Versions, v.Versions)
+	}
+}
+
 type DeleteLaunchTemplateVersionsOutput struct {
 
 	// Information about the launch template versions that were successfully deleted.
@@ -83,74 +103,52 @@ type DeleteLaunchTemplateVersionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLaunchTemplateVersionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLaunchTemplateVersionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLaunchTemplateVersionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfullyDeletedLaunchTemplateVersions != nil {
+		serializeDeleteLaunchTemplateVersionsResponseSuccessSet(s, schemas.DeleteLaunchTemplateVersionsResult_SuccessfullyDeletedLaunchTemplateVersions, v.SuccessfullyDeletedLaunchTemplateVersions)
+	}
+	if v.UnsuccessfullyDeletedLaunchTemplateVersions != nil {
+		serializeDeleteLaunchTemplateVersionsResponseErrorSet(s, schemas.DeleteLaunchTemplateVersionsResult_UnsuccessfullyDeletedLaunchTemplateVersions, v.UnsuccessfullyDeletedLaunchTemplateVersions)
+	}
+}
+func (v *DeleteLaunchTemplateVersionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLaunchTemplateVersionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLaunchTemplateVersionsResult_SuccessfullyDeletedLaunchTemplateVersions:
+			return deserializeDeleteLaunchTemplateVersionsResponseSuccessSet(d, schemas.DeleteLaunchTemplateVersionsResult_SuccessfullyDeletedLaunchTemplateVersions, &v.SuccessfullyDeletedLaunchTemplateVersions)
+		case schemas.DeleteLaunchTemplateVersionsResult_UnsuccessfullyDeletedLaunchTemplateVersions:
+			return deserializeDeleteLaunchTemplateVersionsResponseErrorSet(d, schemas.DeleteLaunchTemplateVersionsResult_UnsuccessfullyDeletedLaunchTemplateVersions, &v.UnsuccessfullyDeletedLaunchTemplateVersions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLaunchTemplateVersionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLaunchTemplateVersions, schemas.DeleteLaunchTemplateVersionsRequest, schemas.DeleteLaunchTemplateVersionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLaunchTemplateVersions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLaunchTemplateVersions, schemas.DeleteLaunchTemplateVersionsRequest, schemas.DeleteLaunchTemplateVersionsResult), output: &DeleteLaunchTemplateVersionsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLaunchTemplateVersions{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DeleteLaunchTemplateVersions"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpDeleteLaunchTemplateVersionsValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDeleteLaunchTemplateVersions(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -165,13 +163,8 @@ func (c *Client) addOperationDeleteLaunchTemplateVersionsMiddlewares(stack *midd
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opDeleteLaunchTemplateVersions(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DeleteLaunchTemplateVersions",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

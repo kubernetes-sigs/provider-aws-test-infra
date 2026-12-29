@@ -4,29 +4,25 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// We recommend that you use the [ImportImage]ImportImage API. For more information, see [Importing a VM as an image using VM Import/Export] in
-// the VM Import/Export User Guide.
+// We recommend that you use the [ImportImage]ImportImage API instead. For more information,
+// see [Importing a VM as an image using VM Import/Export]in the VM Import/Export User Guide.
 //
 // Creates an import instance task using metadata from the specified disk image.
-//
-// This API action is not supported by the Command Line Interface (CLI). For
-// information about using the Amazon EC2 CLI, which is deprecated, see [Importing a VM to Amazon EC2]in the
-// Amazon EC2 CLI Reference PDF file.
 //
 // This API action supports only single-volume VMs. To import multi-volume VMs,
 // use ImportImageinstead.
 //
 // For information about the import manifest referenced by this API action, see [VM Import Manifest].
 //
+// This API action is not supported by the Command Line Interface (CLI).
+//
 // [Importing a VM as an image using VM Import/Export]: https://docs.aws.amazon.com/vm-import/latest/userguide/vmimport-image-import.html
-// [Importing a VM to Amazon EC2]: https://awsdocs.s3.amazonaws.com/EC2/ec2-clt.pdf#UsingVirtualMachinesinAmazonEC2
 // [ImportImage]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ImportImage.html
 // [VM Import Manifest]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/manifest.html
 func (c *Client) ImportInstance(ctx context.Context, params *ImportInstanceInput, optFns ...func(*Options)) (*ImportInstanceOutput, error) {
@@ -69,6 +65,32 @@ type ImportInstanceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportInstanceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportInstanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportInstanceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ImportInstanceRequest_Description, *v.Description)
+	}
+	if v.DiskImages != nil {
+		serializeDiskImageList(s, schemas.ImportInstanceRequest_DiskImages, v.DiskImages)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportInstanceRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchSpecification != nil {
+		s.WriteStruct(schemas.ImportInstanceRequest_LaunchSpecification)
+		v.LaunchSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Platform != "" {
+		s.WriteString(schemas.ImportInstanceRequest_Platform, string(v.Platform))
+	}
+}
+
 type ImportInstanceOutput struct {
 
 	// Information about the conversion task.
@@ -80,74 +102,50 @@ type ImportInstanceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportInstanceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportInstanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportInstanceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConversionTask != nil {
+		s.WriteStruct(schemas.ImportInstanceResult_ConversionTask)
+		v.ConversionTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ImportInstanceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportInstanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportInstanceResult_ConversionTask:
+			v.ConversionTask = &types.ConversionTask{}
+			return v.ConversionTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportInstanceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportInstance, schemas.ImportInstanceRequest, schemas.ImportInstanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportInstance, schemas.ImportInstanceRequest, schemas.ImportInstanceResult), output: &ImportInstanceOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportInstance{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ImportInstance"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpImportInstanceValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opImportInstance(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -162,13 +160,8 @@ func (c *Client) addOperationImportInstanceMiddlewares(stack *middleware.Stack, 
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opImportInstance(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ImportInstance",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

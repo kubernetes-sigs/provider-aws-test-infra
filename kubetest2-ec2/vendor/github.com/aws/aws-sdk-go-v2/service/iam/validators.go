@@ -10,6 +10,46 @@ import (
 	"github.com/aws/smithy-go/middleware"
 )
 
+type validateOpAcceptDelegationRequest struct {
+}
+
+func (*validateOpAcceptDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpAcceptDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*AcceptDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpAcceptDelegationRequestInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpAcquireRole struct {
+}
+
+func (*validateOpAcquireRole) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpAcquireRole) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*AcquireRoleInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpAcquireRoleInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpAddClientIDToOpenIDConnectProvider struct {
 }
 
@@ -65,6 +105,26 @@ func (m *validateOpAddUserToGroup) HandleInitialize(ctx context.Context, in midd
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpAddUserToGroupInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpAssociateDelegationRequest struct {
+}
+
+func (*validateOpAssociateDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpAssociateDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*AssociateDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpAssociateDelegationRequestInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -170,6 +230,26 @@ func (m *validateOpCreateAccountAlias) HandleInitialize(ctx context.Context, in 
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpCreateDelegationRequest struct {
+}
+
+func (*validateOpCreateDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpCreateDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*CreateDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpCreateDelegationRequestInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpCreateGroup struct {
 }
 
@@ -205,26 +285,6 @@ func (m *validateOpCreateInstanceProfile) HandleInitialize(ctx context.Context, 
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpCreateInstanceProfileInput(input); err != nil {
-		return out, metadata, err
-	}
-	return next.HandleInitialize(ctx, in)
-}
-
-type validateOpCreateLoginProfile struct {
-}
-
-func (*validateOpCreateLoginProfile) ID() string {
-	return "OperationInputValidation"
-}
-
-func (m *validateOpCreateLoginProfile) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
-	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
-) {
-	input, ok := in.Parameters.(*CreateLoginProfileInput)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
-	}
-	if err := validateOpCreateLoginProfileInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -410,6 +470,66 @@ func (m *validateOpCreateVirtualMFADevice) HandleInitialize(ctx context.Context,
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpCreateWorkloadIdentityProvider struct {
+}
+
+func (*validateOpCreateWorkloadIdentityProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpCreateWorkloadIdentityProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*CreateWorkloadIdentityProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpCreateWorkloadIdentityProviderInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpCreateWorkloadIdentityProviderOutboundSigner struct {
+}
+
+func (*validateOpCreateWorkloadIdentityProviderOutboundSigner) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpCreateWorkloadIdentityProviderOutboundSigner) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*CreateWorkloadIdentityProviderOutboundSignerInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpCreateWorkloadIdentityProviderOutboundSignerInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpCreateWorkloadIdentityTemplate struct {
+}
+
+func (*validateOpCreateWorkloadIdentityTemplate) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpCreateWorkloadIdentityTemplate) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*CreateWorkloadIdentityTemplateInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpCreateWorkloadIdentityTemplateInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpDeactivateMFADevice struct {
 }
 
@@ -525,26 +645,6 @@ func (m *validateOpDeleteInstanceProfile) HandleInitialize(ctx context.Context, 
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpDeleteInstanceProfileInput(input); err != nil {
-		return out, metadata, err
-	}
-	return next.HandleInitialize(ctx, in)
-}
-
-type validateOpDeleteLoginProfile struct {
-}
-
-func (*validateOpDeleteLoginProfile) ID() string {
-	return "OperationInputValidation"
-}
-
-func (m *validateOpDeleteLoginProfile) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
-	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
-) {
-	input, ok := in.Parameters.(*DeleteLoginProfileInput)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
-	}
-	if err := validateOpDeleteLoginProfileInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -870,6 +970,106 @@ func (m *validateOpDeleteVirtualMFADevice) HandleInitialize(ctx context.Context,
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpDeleteWorkloadIdentityProvider struct {
+}
+
+func (*validateOpDeleteWorkloadIdentityProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDeleteWorkloadIdentityProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DeleteWorkloadIdentityProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDeleteWorkloadIdentityProviderInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpDeleteWorkloadIdentityProviderOutboundSigner struct {
+}
+
+func (*validateOpDeleteWorkloadIdentityProviderOutboundSigner) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDeleteWorkloadIdentityProviderOutboundSigner) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DeleteWorkloadIdentityProviderOutboundSignerInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDeleteWorkloadIdentityProviderOutboundSignerInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpDeleteWorkloadIdentityProviderResourcePolicy struct {
+}
+
+func (*validateOpDeleteWorkloadIdentityProviderResourcePolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDeleteWorkloadIdentityProviderResourcePolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DeleteWorkloadIdentityProviderResourcePolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDeleteWorkloadIdentityProviderResourcePolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpDeleteWorkloadIdentityTemplateAttestationPolicy struct {
+}
+
+func (*validateOpDeleteWorkloadIdentityTemplateAttestationPolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDeleteWorkloadIdentityTemplateAttestationPolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DeleteWorkloadIdentityTemplateAttestationPolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDeleteWorkloadIdentityTemplateAttestationPolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpDeleteWorkloadIdentityTemplate struct {
+}
+
+func (*validateOpDeleteWorkloadIdentityTemplate) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDeleteWorkloadIdentityTemplate) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DeleteWorkloadIdentityTemplateInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDeleteWorkloadIdentityTemplateInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpDetachGroupPolicy struct {
 }
 
@@ -930,6 +1130,26 @@ func (m *validateOpDetachUserPolicy) HandleInitialize(ctx context.Context, in mi
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpDisableWorkloadIdentityProviderOutboundSigner struct {
+}
+
+func (*validateOpDisableWorkloadIdentityProviderOutboundSigner) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpDisableWorkloadIdentityProviderOutboundSigner) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*DisableWorkloadIdentityProviderOutboundSignerInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpDisableWorkloadIdentityProviderOutboundSignerInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpEnableMFADevice struct {
 }
 
@@ -945,6 +1165,26 @@ func (m *validateOpEnableMFADevice) HandleInitialize(ctx context.Context, in mid
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpEnableMFADeviceInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpEnableWorkloadIdentityProviderOutboundSigner struct {
+}
+
+func (*validateOpEnableWorkloadIdentityProviderOutboundSigner) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpEnableWorkloadIdentityProviderOutboundSigner) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*EnableWorkloadIdentityProviderOutboundSignerInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpEnableWorkloadIdentityProviderOutboundSignerInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -1050,6 +1290,26 @@ func (m *validateOpGetContextKeysForPrincipalPolicy) HandleInitialize(ctx contex
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpGetDelegationRequest struct {
+}
+
+func (*validateOpGetDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetDelegationRequestInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpGetGroup struct {
 }
 
@@ -1090,6 +1350,26 @@ func (m *validateOpGetGroupPolicy) HandleInitialize(ctx context.Context, in midd
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpGetHumanReadableSummary struct {
+}
+
+func (*validateOpGetHumanReadableSummary) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetHumanReadableSummary) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetHumanReadableSummaryInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetHumanReadableSummaryInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpGetInstanceProfile struct {
 }
 
@@ -1105,26 +1385,6 @@ func (m *validateOpGetInstanceProfile) HandleInitialize(ctx context.Context, in 
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpGetInstanceProfileInput(input); err != nil {
-		return out, metadata, err
-	}
-	return next.HandleInitialize(ctx, in)
-}
-
-type validateOpGetLoginProfile struct {
-}
-
-func (*validateOpGetLoginProfile) ID() string {
-	return "OperationInputValidation"
-}
-
-func (m *validateOpGetLoginProfile) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
-	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
-) {
-	input, ok := in.Parameters.(*GetLoginProfileInput)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
-	}
-	if err := validateOpGetLoginProfileInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -1270,6 +1530,26 @@ func (m *validateOpGetRolePolicy) HandleInitialize(ctx context.Context, in middl
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpGetRoleTemplateVersion struct {
+}
+
+func (*validateOpGetRoleTemplateVersion) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetRoleTemplateVersion) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetRoleTemplateVersionInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetRoleTemplateVersionInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpGetSAMLProvider struct {
 }
 
@@ -1405,6 +1685,106 @@ func (m *validateOpGetUserPolicy) HandleInitialize(ctx context.Context, in middl
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpGetUserPolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpGetWorkloadIdentityProviderDeletionStatus struct {
+}
+
+func (*validateOpGetWorkloadIdentityProviderDeletionStatus) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetWorkloadIdentityProviderDeletionStatus) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetWorkloadIdentityProviderDeletionStatusInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetWorkloadIdentityProviderDeletionStatusInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpGetWorkloadIdentityProvider struct {
+}
+
+func (*validateOpGetWorkloadIdentityProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetWorkloadIdentityProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetWorkloadIdentityProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetWorkloadIdentityProviderInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpGetWorkloadIdentityProviderResourcePolicy struct {
+}
+
+func (*validateOpGetWorkloadIdentityProviderResourcePolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetWorkloadIdentityProviderResourcePolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetWorkloadIdentityProviderResourcePolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetWorkloadIdentityProviderResourcePolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpGetWorkloadIdentityTemplateAttestationPolicy struct {
+}
+
+func (*validateOpGetWorkloadIdentityTemplateAttestationPolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetWorkloadIdentityTemplateAttestationPolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetWorkloadIdentityTemplateAttestationPolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetWorkloadIdentityTemplateAttestationPolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpGetWorkloadIdentityTemplate struct {
+}
+
+func (*validateOpGetWorkloadIdentityTemplate) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpGetWorkloadIdentityTemplate) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*GetWorkloadIdentityTemplateInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpGetWorkloadIdentityTemplateInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -1790,6 +2170,106 @@ func (m *validateOpListUserTags) HandleInitialize(ctx context.Context, in middle
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpListWorkloadIdentityProviderOutboundSigners struct {
+}
+
+func (*validateOpListWorkloadIdentityProviderOutboundSigners) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpListWorkloadIdentityProviderOutboundSigners) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*ListWorkloadIdentityProviderOutboundSignersInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpListWorkloadIdentityProviderOutboundSignersInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpListWorkloadIdentityProviderTags struct {
+}
+
+func (*validateOpListWorkloadIdentityProviderTags) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpListWorkloadIdentityProviderTags) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*ListWorkloadIdentityProviderTagsInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpListWorkloadIdentityProviderTagsInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpListWorkloadIdentityTemplates struct {
+}
+
+func (*validateOpListWorkloadIdentityTemplates) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpListWorkloadIdentityTemplates) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*ListWorkloadIdentityTemplatesInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpListWorkloadIdentityTemplatesInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpListWorkloadIdentityTemplateTags struct {
+}
+
+func (*validateOpListWorkloadIdentityTemplateTags) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpListWorkloadIdentityTemplateTags) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*ListWorkloadIdentityTemplateTagsInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpListWorkloadIdentityTemplateTagsInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpPutAccountProperties struct {
+}
+
+func (*validateOpPutAccountProperties) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpPutAccountProperties) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*PutAccountPropertiesInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpPutAccountPropertiesInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpPutGroupPolicy struct {
 }
 
@@ -1890,6 +2370,66 @@ func (m *validateOpPutUserPolicy) HandleInitialize(ctx context.Context, in middl
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpPutWorkloadIdentityProviderResourcePolicy struct {
+}
+
+func (*validateOpPutWorkloadIdentityProviderResourcePolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpPutWorkloadIdentityProviderResourcePolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*PutWorkloadIdentityProviderResourcePolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpPutWorkloadIdentityProviderResourcePolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpPutWorkloadIdentityTemplateAttestationPolicy struct {
+}
+
+func (*validateOpPutWorkloadIdentityTemplateAttestationPolicy) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpPutWorkloadIdentityTemplateAttestationPolicy) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*PutWorkloadIdentityTemplateAttestationPolicyInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpPutWorkloadIdentityTemplateAttestationPolicyInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpRejectDelegationRequest struct {
+}
+
+func (*validateOpRejectDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpRejectDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*RejectDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpRejectDelegationRequestInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpRemoveClientIDFromOpenIDConnectProvider struct {
 }
 
@@ -1985,6 +2525,26 @@ func (m *validateOpResyncMFADevice) HandleInitialize(ctx context.Context, in mid
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpResyncMFADeviceInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpSendDelegationToken struct {
+}
+
+func (*validateOpSendDelegationToken) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpSendDelegationToken) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*SendDelegationTokenInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpSendDelegationTokenInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -2230,6 +2790,46 @@ func (m *validateOpTagUser) HandleInitialize(ctx context.Context, in middleware.
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpTagWorkloadIdentityProvider struct {
+}
+
+func (*validateOpTagWorkloadIdentityProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpTagWorkloadIdentityProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*TagWorkloadIdentityProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpTagWorkloadIdentityProviderInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpTagWorkloadIdentityTemplate struct {
+}
+
+func (*validateOpTagWorkloadIdentityTemplate) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpTagWorkloadIdentityTemplate) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*TagWorkloadIdentityTemplateInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpTagWorkloadIdentityTemplateInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpUntagInstanceProfile struct {
 }
 
@@ -2390,6 +2990,46 @@ func (m *validateOpUntagUser) HandleInitialize(ctx context.Context, in middlewar
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpUntagWorkloadIdentityProvider struct {
+}
+
+func (*validateOpUntagWorkloadIdentityProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpUntagWorkloadIdentityProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*UntagWorkloadIdentityProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpUntagWorkloadIdentityProviderInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpUntagWorkloadIdentityTemplate struct {
+}
+
+func (*validateOpUntagWorkloadIdentityTemplate) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpUntagWorkloadIdentityTemplate) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*UntagWorkloadIdentityTemplateInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpUntagWorkloadIdentityTemplateInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpUpdateAccessKey struct {
 }
 
@@ -2430,6 +3070,26 @@ func (m *validateOpUpdateAssumeRolePolicy) HandleInitialize(ctx context.Context,
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpUpdateDelegationRequest struct {
+}
+
+func (*validateOpUpdateDelegationRequest) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpUpdateDelegationRequest) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*UpdateDelegationRequestInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpUpdateDelegationRequestInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpUpdateGroup struct {
 }
 
@@ -2465,6 +3125,26 @@ func (m *validateOpUpdateLoginProfile) HandleInitialize(ctx context.Context, in 
 		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
 	}
 	if err := validateOpUpdateLoginProfileInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
+type validateOpUpdateOpenIDConnectProvider struct {
+}
+
+func (*validateOpUpdateOpenIDConnectProvider) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpUpdateOpenIDConnectProvider) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*UpdateOpenIDConnectProviderInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpUpdateOpenIDConnectProviderInput(input); err != nil {
 		return out, metadata, err
 	}
 	return next.HandleInitialize(ctx, in)
@@ -2650,6 +3330,26 @@ func (m *validateOpUpdateUser) HandleInitialize(ctx context.Context, in middlewa
 	return next.HandleInitialize(ctx, in)
 }
 
+type validateOpUpdateWorkloadIdentityProviderOutboundSigner struct {
+}
+
+func (*validateOpUpdateWorkloadIdentityProviderOutboundSigner) ID() string {
+	return "OperationInputValidation"
+}
+
+func (m *validateOpUpdateWorkloadIdentityProviderOutboundSigner) HandleInitialize(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
+	out middleware.InitializeOutput, metadata middleware.Metadata, err error,
+) {
+	input, ok := in.Parameters.(*UpdateWorkloadIdentityProviderOutboundSignerInput)
+	if !ok {
+		return out, metadata, fmt.Errorf("unknown input parameters type %T", in.Parameters)
+	}
+	if err := validateOpUpdateWorkloadIdentityProviderOutboundSignerInput(input); err != nil {
+		return out, metadata, err
+	}
+	return next.HandleInitialize(ctx, in)
+}
+
 type validateOpUploadServerCertificate struct {
 }
 
@@ -2710,6 +3410,14 @@ func (m *validateOpUploadSSHPublicKey) HandleInitialize(ctx context.Context, in 
 	return next.HandleInitialize(ctx, in)
 }
 
+func addOpAcceptDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpAcceptDelegationRequest{}, middleware.After)
+}
+
+func addOpAcquireRoleValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpAcquireRole{}, middleware.After)
+}
+
 func addOpAddClientIDToOpenIDConnectProviderValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpAddClientIDToOpenIDConnectProvider{}, middleware.After)
 }
@@ -2720,6 +3428,10 @@ func addOpAddRoleToInstanceProfileValidationMiddleware(stack *middleware.Stack) 
 
 func addOpAddUserToGroupValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpAddUserToGroup{}, middleware.After)
+}
+
+func addOpAssociateDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpAssociateDelegationRequest{}, middleware.After)
 }
 
 func addOpAttachGroupPolicyValidationMiddleware(stack *middleware.Stack) error {
@@ -2742,16 +3454,16 @@ func addOpCreateAccountAliasValidationMiddleware(stack *middleware.Stack) error 
 	return stack.Initialize.Add(&validateOpCreateAccountAlias{}, middleware.After)
 }
 
+func addOpCreateDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpCreateDelegationRequest{}, middleware.After)
+}
+
 func addOpCreateGroupValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpCreateGroup{}, middleware.After)
 }
 
 func addOpCreateInstanceProfileValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpCreateInstanceProfile{}, middleware.After)
-}
-
-func addOpCreateLoginProfileValidationMiddleware(stack *middleware.Stack) error {
-	return stack.Initialize.Add(&validateOpCreateLoginProfile{}, middleware.After)
 }
 
 func addOpCreateOpenIDConnectProviderValidationMiddleware(stack *middleware.Stack) error {
@@ -2790,6 +3502,18 @@ func addOpCreateVirtualMFADeviceValidationMiddleware(stack *middleware.Stack) er
 	return stack.Initialize.Add(&validateOpCreateVirtualMFADevice{}, middleware.After)
 }
 
+func addOpCreateWorkloadIdentityProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpCreateWorkloadIdentityProvider{}, middleware.After)
+}
+
+func addOpCreateWorkloadIdentityProviderOutboundSignerValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpCreateWorkloadIdentityProviderOutboundSigner{}, middleware.After)
+}
+
+func addOpCreateWorkloadIdentityTemplateValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpCreateWorkloadIdentityTemplate{}, middleware.After)
+}
+
 func addOpDeactivateMFADeviceValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpDeactivateMFADevice{}, middleware.After)
 }
@@ -2812,10 +3536,6 @@ func addOpDeleteGroupPolicyValidationMiddleware(stack *middleware.Stack) error {
 
 func addOpDeleteInstanceProfileValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpDeleteInstanceProfile{}, middleware.After)
-}
-
-func addOpDeleteLoginProfileValidationMiddleware(stack *middleware.Stack) error {
-	return stack.Initialize.Add(&validateOpDeleteLoginProfile{}, middleware.After)
 }
 
 func addOpDeleteOpenIDConnectProviderValidationMiddleware(stack *middleware.Stack) error {
@@ -2882,6 +3602,26 @@ func addOpDeleteVirtualMFADeviceValidationMiddleware(stack *middleware.Stack) er
 	return stack.Initialize.Add(&validateOpDeleteVirtualMFADevice{}, middleware.After)
 }
 
+func addOpDeleteWorkloadIdentityProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDeleteWorkloadIdentityProvider{}, middleware.After)
+}
+
+func addOpDeleteWorkloadIdentityProviderOutboundSignerValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDeleteWorkloadIdentityProviderOutboundSigner{}, middleware.After)
+}
+
+func addOpDeleteWorkloadIdentityProviderResourcePolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDeleteWorkloadIdentityProviderResourcePolicy{}, middleware.After)
+}
+
+func addOpDeleteWorkloadIdentityTemplateAttestationPolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDeleteWorkloadIdentityTemplateAttestationPolicy{}, middleware.After)
+}
+
+func addOpDeleteWorkloadIdentityTemplateValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDeleteWorkloadIdentityTemplate{}, middleware.After)
+}
+
 func addOpDetachGroupPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpDetachGroupPolicy{}, middleware.After)
 }
@@ -2894,8 +3634,16 @@ func addOpDetachUserPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpDetachUserPolicy{}, middleware.After)
 }
 
+func addOpDisableWorkloadIdentityProviderOutboundSignerValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpDisableWorkloadIdentityProviderOutboundSigner{}, middleware.After)
+}
+
 func addOpEnableMFADeviceValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpEnableMFADevice{}, middleware.After)
+}
+
+func addOpEnableWorkloadIdentityProviderOutboundSignerValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpEnableWorkloadIdentityProviderOutboundSigner{}, middleware.After)
 }
 
 func addOpGenerateOrganizationsAccessReportValidationMiddleware(stack *middleware.Stack) error {
@@ -2918,6 +3666,10 @@ func addOpGetContextKeysForPrincipalPolicyValidationMiddleware(stack *middleware
 	return stack.Initialize.Add(&validateOpGetContextKeysForPrincipalPolicy{}, middleware.After)
 }
 
+func addOpGetDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetDelegationRequest{}, middleware.After)
+}
+
 func addOpGetGroupValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetGroup{}, middleware.After)
 }
@@ -2926,12 +3678,12 @@ func addOpGetGroupPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetGroupPolicy{}, middleware.After)
 }
 
-func addOpGetInstanceProfileValidationMiddleware(stack *middleware.Stack) error {
-	return stack.Initialize.Add(&validateOpGetInstanceProfile{}, middleware.After)
+func addOpGetHumanReadableSummaryValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetHumanReadableSummary{}, middleware.After)
 }
 
-func addOpGetLoginProfileValidationMiddleware(stack *middleware.Stack) error {
-	return stack.Initialize.Add(&validateOpGetLoginProfile{}, middleware.After)
+func addOpGetInstanceProfileValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetInstanceProfile{}, middleware.After)
 }
 
 func addOpGetMFADeviceValidationMiddleware(stack *middleware.Stack) error {
@@ -2962,6 +3714,10 @@ func addOpGetRolePolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetRolePolicy{}, middleware.After)
 }
 
+func addOpGetRoleTemplateVersionValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetRoleTemplateVersion{}, middleware.After)
+}
+
 func addOpGetSAMLProviderValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetSAMLProvider{}, middleware.After)
 }
@@ -2988,6 +3744,26 @@ func addOpGetSSHPublicKeyValidationMiddleware(stack *middleware.Stack) error {
 
 func addOpGetUserPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpGetUserPolicy{}, middleware.After)
+}
+
+func addOpGetWorkloadIdentityProviderDeletionStatusValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetWorkloadIdentityProviderDeletionStatus{}, middleware.After)
+}
+
+func addOpGetWorkloadIdentityProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetWorkloadIdentityProvider{}, middleware.After)
+}
+
+func addOpGetWorkloadIdentityProviderResourcePolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetWorkloadIdentityProviderResourcePolicy{}, middleware.After)
+}
+
+func addOpGetWorkloadIdentityTemplateAttestationPolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetWorkloadIdentityTemplateAttestationPolicy{}, middleware.After)
+}
+
+func addOpGetWorkloadIdentityTemplateValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpGetWorkloadIdentityTemplate{}, middleware.After)
 }
 
 func addOpListAttachedGroupPoliciesValidationMiddleware(stack *middleware.Stack) error {
@@ -3066,6 +3842,26 @@ func addOpListUserTagsValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpListUserTags{}, middleware.After)
 }
 
+func addOpListWorkloadIdentityProviderOutboundSignersValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpListWorkloadIdentityProviderOutboundSigners{}, middleware.After)
+}
+
+func addOpListWorkloadIdentityProviderTagsValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpListWorkloadIdentityProviderTags{}, middleware.After)
+}
+
+func addOpListWorkloadIdentityTemplatesValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpListWorkloadIdentityTemplates{}, middleware.After)
+}
+
+func addOpListWorkloadIdentityTemplateTagsValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpListWorkloadIdentityTemplateTags{}, middleware.After)
+}
+
+func addOpPutAccountPropertiesValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpPutAccountProperties{}, middleware.After)
+}
+
 func addOpPutGroupPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpPutGroupPolicy{}, middleware.After)
 }
@@ -3086,6 +3882,18 @@ func addOpPutUserPolicyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpPutUserPolicy{}, middleware.After)
 }
 
+func addOpPutWorkloadIdentityProviderResourcePolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpPutWorkloadIdentityProviderResourcePolicy{}, middleware.After)
+}
+
+func addOpPutWorkloadIdentityTemplateAttestationPolicyValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpPutWorkloadIdentityTemplateAttestationPolicy{}, middleware.After)
+}
+
+func addOpRejectDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpRejectDelegationRequest{}, middleware.After)
+}
+
 func addOpRemoveClientIDFromOpenIDConnectProviderValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpRemoveClientIDFromOpenIDConnectProvider{}, middleware.After)
 }
@@ -3104,6 +3912,10 @@ func addOpResetServiceSpecificCredentialValidationMiddleware(stack *middleware.S
 
 func addOpResyncMFADeviceValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpResyncMFADevice{}, middleware.After)
+}
+
+func addOpSendDelegationTokenValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpSendDelegationToken{}, middleware.After)
 }
 
 func addOpSetDefaultPolicyVersionValidationMiddleware(stack *middleware.Stack) error {
@@ -3154,6 +3966,14 @@ func addOpTagUserValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpTagUser{}, middleware.After)
 }
 
+func addOpTagWorkloadIdentityProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpTagWorkloadIdentityProvider{}, middleware.After)
+}
+
+func addOpTagWorkloadIdentityTemplateValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpTagWorkloadIdentityTemplate{}, middleware.After)
+}
+
 func addOpUntagInstanceProfileValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUntagInstanceProfile{}, middleware.After)
 }
@@ -3186,6 +4006,14 @@ func addOpUntagUserValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUntagUser{}, middleware.After)
 }
 
+func addOpUntagWorkloadIdentityProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpUntagWorkloadIdentityProvider{}, middleware.After)
+}
+
+func addOpUntagWorkloadIdentityTemplateValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpUntagWorkloadIdentityTemplate{}, middleware.After)
+}
+
 func addOpUpdateAccessKeyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUpdateAccessKey{}, middleware.After)
 }
@@ -3194,12 +4022,20 @@ func addOpUpdateAssumeRolePolicyValidationMiddleware(stack *middleware.Stack) er
 	return stack.Initialize.Add(&validateOpUpdateAssumeRolePolicy{}, middleware.After)
 }
 
+func addOpUpdateDelegationRequestValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpUpdateDelegationRequest{}, middleware.After)
+}
+
 func addOpUpdateGroupValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUpdateGroup{}, middleware.After)
 }
 
 func addOpUpdateLoginProfileValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUpdateLoginProfile{}, middleware.After)
+}
+
+func addOpUpdateOpenIDConnectProviderValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpUpdateOpenIDConnectProvider{}, middleware.After)
 }
 
 func addOpUpdateOpenIDConnectProviderThumbprintValidationMiddleware(stack *middleware.Stack) error {
@@ -3238,6 +4074,10 @@ func addOpUpdateUserValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUpdateUser{}, middleware.After)
 }
 
+func addOpUpdateWorkloadIdentityProviderOutboundSignerValidationMiddleware(stack *middleware.Stack) error {
+	return stack.Initialize.Add(&validateOpUpdateWorkloadIdentityProviderOutboundSigner{}, middleware.After)
+}
+
 func addOpUploadServerCertificateValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUploadServerCertificate{}, middleware.After)
 }
@@ -3248,6 +4088,166 @@ func addOpUploadSigningCertificateValidationMiddleware(stack *middleware.Stack) 
 
 func addOpUploadSSHPublicKeyValidationMiddleware(stack *middleware.Stack) error {
 	return stack.Initialize.Add(&validateOpUploadSSHPublicKey{}, middleware.After)
+}
+
+func validateContextProvider(v *types.ContextProvider) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ContextProvider"}
+	if v.KeyDefinitionList != nil {
+		if err := validateKeyDefinitionListType(v.KeyDefinitionList); err != nil {
+			invalidParams.AddNested("KeyDefinitionList", err.(smithy.InvalidParamsError))
+		}
+	}
+	if v.SubjectSourceKey == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("SubjectSourceKey"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateContextProviderKeyDefinition(v *types.ContextProviderKeyDefinition) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ContextProviderKeyDefinition"}
+	if v.SourceKey == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("SourceKey"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateInlinePolicyIdentifierType(v *types.InlinePolicyIdentifierType) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "InlinePolicyIdentifierType"}
+	if v.PolicyName == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("PolicyName"))
+	}
+	if len(v.AttachmentType) == 0 {
+		invalidParams.Add(smithy.NewErrParamRequired("AttachmentType"))
+	}
+	if v.AttachmentName == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("AttachmentName"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateKeyDefinitionListType(v []types.ContextProviderKeyDefinition) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "KeyDefinitionListType"}
+	for i := range v {
+		if err := validateContextProviderKeyDefinition(&v[i]); err != nil {
+			invalidParams.AddNested(fmt.Sprintf("[%d]", i), err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateMapStringReplacementValueEntry(v map[string]types.ReplacementValueEntry) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "MapStringReplacementValueEntry"}
+	for key := range v {
+		value := v[key]
+		if err := validateReplacementValueEntry(&value); err != nil {
+			invalidParams.AddNested(fmt.Sprintf("[%q]", key), err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateMapStringWorkloadIdentityReplacementValueEntry(v map[string]types.WorkloadIdentityReplacementValueEntry) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "MapStringWorkloadIdentityReplacementValueEntry"}
+	for key := range v {
+		value := v[key]
+		if err := validateWorkloadIdentityReplacementValueEntry(&value); err != nil {
+			invalidParams.AddNested(fmt.Sprintf("[%q]", key), err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validatePolicyExclusionsListType(v []types.PolicyIdentifier) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "PolicyExclusionsListType"}
+	for i := range v {
+		if err := validatePolicyIdentifier(v[i]); err != nil {
+			invalidParams.AddNested(fmt.Sprintf("[%d]", i), err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validatePolicyIdentifier(v types.PolicyIdentifier) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "PolicyIdentifier"}
+	switch uv := v.(type) {
+	case *types.PolicyIdentifierMemberInlinePolicyIdentifier:
+		if err := validateInlinePolicyIdentifierType(&uv.Value); err != nil {
+			invalidParams.AddNested("[InlinePolicyIdentifier]", err.(smithy.InvalidParamsError))
+		}
+
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateReplacementValueEntry(v *types.ReplacementValueEntry) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ReplacementValueEntry"}
+	if v.Values == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Values"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
 }
 
 func validateTag(v *types.Tag) error {
@@ -3276,6 +4276,113 @@ func validateTagListType(v []types.Tag) error {
 	for i := range v {
 		if err := validateTag(&v[i]); err != nil {
 			invalidParams.AddNested(fmt.Sprintf("[%d]", i), err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateWorkloadIdentityOutboundSignerConfiguration(v types.WorkloadIdentityOutboundSignerConfiguration) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "WorkloadIdentityOutboundSignerConfiguration"}
+	switch uv := v.(type) {
+	case *types.WorkloadIdentityOutboundSignerConfigurationMemberX509:
+		if err := validateWorkloadIdentityPrivateCa(&uv.Value); err != nil {
+			invalidParams.AddNested("[X509]", err.(smithy.InvalidParamsError))
+		}
+
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateWorkloadIdentityPrivateCa(v *types.WorkloadIdentityPrivateCa) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "WorkloadIdentityPrivateCa"}
+	if v.CertificateAuthorityId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("CertificateAuthorityId"))
+	}
+	if v.AccountId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("AccountId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateWorkloadIdentityReplacementValueEntry(v *types.WorkloadIdentityReplacementValueEntry) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "WorkloadIdentityReplacementValueEntry"}
+	if v.Values == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Values"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateWorkloadIdentityTemplateDefinitionType(v *types.WorkloadIdentityTemplateDefinitionType) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "WorkloadIdentityTemplateDefinitionType"}
+	if v.TemplateDefinitionArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("TemplateDefinitionArn"))
+	}
+	if v.ReplacementValues != nil {
+		if err := validateMapStringWorkloadIdentityReplacementValueEntry(v.ReplacementValues); err != nil {
+			invalidParams.AddNested("ReplacementValues", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpAcceptDelegationRequestInput(v *AcceptDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "AcceptDelegationRequestInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpAcquireRoleInput(v *AcquireRoleInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "AcquireRoleInput"}
+	if v.TemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("TemplateArn"))
+	}
+	if v.ReplacementValues != nil {
+		if err := validateMapStringReplacementValueEntry(v.ReplacementValues); err != nil {
+			invalidParams.AddNested("ReplacementValues", err.(smithy.InvalidParamsError))
 		}
 	}
 	if invalidParams.Len() > 0 {
@@ -3331,6 +4438,21 @@ func validateOpAddUserToGroupInput(v *AddUserToGroupInput) error {
 	}
 	if v.UserName == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpAssociateDelegationRequestInput(v *AssociateDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "AssociateDelegationRequestInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -3426,6 +4548,33 @@ func validateOpCreateAccountAliasInput(v *CreateAccountAliasInput) error {
 	}
 }
 
+func validateOpCreateDelegationRequestInput(v *CreateDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "CreateDelegationRequestInput"}
+	if v.Description == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Description"))
+	}
+	if v.Permissions == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Permissions"))
+	}
+	if v.RequestorWorkflowId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("RequestorWorkflowId"))
+	}
+	if v.NotificationChannel == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("NotificationChannel"))
+	}
+	if v.SessionDuration == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("SessionDuration"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpCreateGroupInput(v *CreateGroupInput) error {
 	if v == nil {
 		return nil
@@ -3461,24 +4610,6 @@ func validateOpCreateInstanceProfileInput(v *CreateInstanceProfileInput) error {
 	}
 }
 
-func validateOpCreateLoginProfileInput(v *CreateLoginProfileInput) error {
-	if v == nil {
-		return nil
-	}
-	invalidParams := smithy.InvalidParamsError{Context: "CreateLoginProfileInput"}
-	if v.UserName == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
-	}
-	if v.Password == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("Password"))
-	}
-	if invalidParams.Len() > 0 {
-		return invalidParams
-	} else {
-		return nil
-	}
-}
-
 func validateOpCreateOpenIDConnectProviderInput(v *CreateOpenIDConnectProviderInput) error {
 	if v == nil {
 		return nil
@@ -3490,6 +4621,11 @@ func validateOpCreateOpenIDConnectProviderInput(v *CreateOpenIDConnectProviderIn
 	if v.Tags != nil {
 		if err := validateTagListType(v.Tags); err != nil {
 			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
+		}
+	}
+	if v.ContextProvider != nil {
+		if err := validateContextProvider(v.ContextProvider); err != nil {
+			invalidParams.AddNested("ContextProvider", err.(smithy.InvalidParamsError))
 		}
 	}
 	if invalidParams.Len() > 0 {
@@ -3579,6 +4715,11 @@ func validateOpCreateSAMLProviderInput(v *CreateSAMLProviderInput) error {
 			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
 		}
 	}
+	if v.ContextProvider != nil {
+		if err := validateContextProvider(v.ContextProvider); err != nil {
+			invalidParams.AddNested("ContextProvider", err.(smithy.InvalidParamsError))
+		}
+	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
 	} else {
@@ -3659,14 +4800,78 @@ func validateOpCreateVirtualMFADeviceInput(v *CreateVirtualMFADeviceInput) error
 	}
 }
 
+func validateOpCreateWorkloadIdentityProviderInput(v *CreateWorkloadIdentityProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "CreateWorkloadIdentityProviderInput"}
+	if v.ProviderName == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("ProviderName"))
+	}
+	if len(v.Scheme) == 0 {
+		invalidParams.Add(smithy.NewErrParamRequired("Scheme"))
+	}
+	if v.Tags != nil {
+		if err := validateTagListType(v.Tags); err != nil {
+			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpCreateWorkloadIdentityProviderOutboundSignerInput(v *CreateWorkloadIdentityProviderOutboundSignerInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "CreateWorkloadIdentityProviderOutboundSignerInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.OutboundSigner == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("OutboundSigner"))
+	} else if v.OutboundSigner != nil {
+		if err := validateWorkloadIdentityOutboundSignerConfiguration(v.OutboundSigner); err != nil {
+			invalidParams.AddNested("OutboundSigner", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpCreateWorkloadIdentityTemplateInput(v *CreateWorkloadIdentityTemplateInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "CreateWorkloadIdentityTemplateInput"}
+	if v.Tags != nil {
+		if err := validateTagListType(v.Tags); err != nil {
+			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
+		}
+	}
+	if v.TemplateDefinition != nil {
+		if err := validateWorkloadIdentityTemplateDefinitionType(v.TemplateDefinition); err != nil {
+			invalidParams.AddNested("TemplateDefinition", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpDeactivateMFADeviceInput(v *DeactivateMFADeviceInput) error {
 	if v == nil {
 		return nil
 	}
 	invalidParams := smithy.InvalidParamsError{Context: "DeactivateMFADeviceInput"}
-	if v.UserName == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
-	}
 	if v.SerialNumber == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("SerialNumber"))
 	}
@@ -3747,21 +4952,6 @@ func validateOpDeleteInstanceProfileInput(v *DeleteInstanceProfileInput) error {
 	invalidParams := smithy.InvalidParamsError{Context: "DeleteInstanceProfileInput"}
 	if v.InstanceProfileName == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("InstanceProfileName"))
-	}
-	if invalidParams.Len() > 0 {
-		return invalidParams
-	} else {
-		return nil
-	}
-}
-
-func validateOpDeleteLoginProfileInput(v *DeleteLoginProfileInput) error {
-	if v == nil {
-		return nil
-	}
-	invalidParams := smithy.InvalidParamsError{Context: "DeleteLoginProfileInput"}
-	if v.UserName == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4022,6 +5212,88 @@ func validateOpDeleteVirtualMFADeviceInput(v *DeleteVirtualMFADeviceInput) error
 	}
 }
 
+func validateOpDeleteWorkloadIdentityProviderInput(v *DeleteWorkloadIdentityProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DeleteWorkloadIdentityProviderInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpDeleteWorkloadIdentityProviderOutboundSignerInput(v *DeleteWorkloadIdentityProviderOutboundSignerInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DeleteWorkloadIdentityProviderOutboundSignerInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.OutboundSigner == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("OutboundSigner"))
+	} else if v.OutboundSigner != nil {
+		if err := validateWorkloadIdentityOutboundSignerConfiguration(v.OutboundSigner); err != nil {
+			invalidParams.AddNested("OutboundSigner", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpDeleteWorkloadIdentityProviderResourcePolicyInput(v *DeleteWorkloadIdentityProviderResourcePolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DeleteWorkloadIdentityProviderResourcePolicyInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpDeleteWorkloadIdentityTemplateAttestationPolicyInput(v *DeleteWorkloadIdentityTemplateAttestationPolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DeleteWorkloadIdentityTemplateAttestationPolicyInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpDeleteWorkloadIdentityTemplateInput(v *DeleteWorkloadIdentityTemplateInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DeleteWorkloadIdentityTemplateInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpDetachGroupPolicyInput(v *DetachGroupPolicyInput) error {
 	if v == nil {
 		return nil
@@ -4076,6 +5348,24 @@ func validateOpDetachUserPolicyInput(v *DetachUserPolicyInput) error {
 	}
 }
 
+func validateOpDisableWorkloadIdentityProviderOutboundSignerInput(v *DisableWorkloadIdentityProviderOutboundSignerInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "DisableWorkloadIdentityProviderOutboundSignerInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if len(v.SignerType) == 0 {
+		invalidParams.Add(smithy.NewErrParamRequired("SignerType"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpEnableMFADeviceInput(v *EnableMFADeviceInput) error {
 	if v == nil {
 		return nil
@@ -4092,6 +5382,24 @@ func validateOpEnableMFADeviceInput(v *EnableMFADeviceInput) error {
 	}
 	if v.AuthenticationCode2 == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("AuthenticationCode2"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpEnableWorkloadIdentityProviderOutboundSignerInput(v *EnableWorkloadIdentityProviderOutboundSignerInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "EnableWorkloadIdentityProviderOutboundSignerInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if len(v.SignerType) == 0 {
+		invalidParams.Add(smithy.NewErrParamRequired("SignerType"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4175,6 +5483,21 @@ func validateOpGetContextKeysForPrincipalPolicyInput(v *GetContextKeysForPrincip
 	}
 }
 
+func validateOpGetDelegationRequestInput(v *GetDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetDelegationRequestInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpGetGroupInput(v *GetGroupInput) error {
 	if v == nil {
 		return nil
@@ -4208,13 +5531,13 @@ func validateOpGetGroupPolicyInput(v *GetGroupPolicyInput) error {
 	}
 }
 
-func validateOpGetInstanceProfileInput(v *GetInstanceProfileInput) error {
+func validateOpGetHumanReadableSummaryInput(v *GetHumanReadableSummaryInput) error {
 	if v == nil {
 		return nil
 	}
-	invalidParams := smithy.InvalidParamsError{Context: "GetInstanceProfileInput"}
-	if v.InstanceProfileName == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("InstanceProfileName"))
+	invalidParams := smithy.InvalidParamsError{Context: "GetHumanReadableSummaryInput"}
+	if v.EntityArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("EntityArn"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4223,13 +5546,13 @@ func validateOpGetInstanceProfileInput(v *GetInstanceProfileInput) error {
 	}
 }
 
-func validateOpGetLoginProfileInput(v *GetLoginProfileInput) error {
+func validateOpGetInstanceProfileInput(v *GetInstanceProfileInput) error {
 	if v == nil {
 		return nil
 	}
-	invalidParams := smithy.InvalidParamsError{Context: "GetLoginProfileInput"}
-	if v.UserName == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
+	invalidParams := smithy.InvalidParamsError{Context: "GetInstanceProfileInput"}
+	if v.InstanceProfileName == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("InstanceProfileName"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4349,6 +5672,21 @@ func validateOpGetRolePolicyInput(v *GetRolePolicyInput) error {
 	}
 }
 
+func validateOpGetRoleTemplateVersionInput(v *GetRoleTemplateVersionInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetRoleTemplateVersionInput"}
+	if v.TemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("TemplateArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpGetSAMLProviderInput(v *GetSAMLProviderInput) error {
 	if v == nil {
 		return nil
@@ -4458,6 +5796,81 @@ func validateOpGetUserPolicyInput(v *GetUserPolicyInput) error {
 	}
 	if v.PolicyName == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("PolicyName"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpGetWorkloadIdentityProviderDeletionStatusInput(v *GetWorkloadIdentityProviderDeletionStatusInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetWorkloadIdentityProviderDeletionStatusInput"}
+	if v.DeletionTaskId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DeletionTaskId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpGetWorkloadIdentityProviderInput(v *GetWorkloadIdentityProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetWorkloadIdentityProviderInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpGetWorkloadIdentityProviderResourcePolicyInput(v *GetWorkloadIdentityProviderResourcePolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetWorkloadIdentityProviderResourcePolicyInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpGetWorkloadIdentityTemplateAttestationPolicyInput(v *GetWorkloadIdentityTemplateAttestationPolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetWorkloadIdentityTemplateAttestationPolicyInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpGetWorkloadIdentityTemplateInput(v *GetWorkloadIdentityTemplateInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "GetWorkloadIdentityTemplateInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4754,6 +6167,81 @@ func validateOpListUserTagsInput(v *ListUserTagsInput) error {
 	}
 }
 
+func validateOpListWorkloadIdentityProviderOutboundSignersInput(v *ListWorkloadIdentityProviderOutboundSignersInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ListWorkloadIdentityProviderOutboundSignersInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpListWorkloadIdentityProviderTagsInput(v *ListWorkloadIdentityProviderTagsInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ListWorkloadIdentityProviderTagsInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpListWorkloadIdentityTemplatesInput(v *ListWorkloadIdentityTemplatesInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ListWorkloadIdentityTemplatesInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpListWorkloadIdentityTemplateTagsInput(v *ListWorkloadIdentityTemplateTagsInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "ListWorkloadIdentityTemplateTagsInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpPutAccountPropertiesInput(v *PutAccountPropertiesInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "PutAccountPropertiesInput"}
+	if v.Properties == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Properties"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpPutGroupPolicyInput(v *PutGroupPolicyInput) error {
 	if v == nil {
 		return nil
@@ -4845,6 +6333,57 @@ func validateOpPutUserPolicyInput(v *PutUserPolicyInput) error {
 	}
 	if v.PolicyDocument == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("PolicyDocument"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpPutWorkloadIdentityProviderResourcePolicyInput(v *PutWorkloadIdentityProviderResourcePolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "PutWorkloadIdentityProviderResourcePolicyInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.PolicyDocument == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("PolicyDocument"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpPutWorkloadIdentityTemplateAttestationPolicyInput(v *PutWorkloadIdentityTemplateAttestationPolicyInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "PutWorkloadIdentityTemplateAttestationPolicyInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if v.AttestationPolicy == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("AttestationPolicy"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpRejectDelegationRequestInput(v *RejectDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "RejectDelegationRequestInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -4946,6 +6485,21 @@ func validateOpResyncMFADeviceInput(v *ResyncMFADeviceInput) error {
 	}
 }
 
+func validateOpSendDelegationTokenInput(v *SendDelegationTokenInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "SendDelegationTokenInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpSetDefaultPolicyVersionInput(v *SetDefaultPolicyVersionInput) error {
 	if v == nil {
 		return nil
@@ -5004,6 +6558,11 @@ func validateOpSimulatePrincipalPolicyInput(v *SimulatePrincipalPolicyInput) err
 	invalidParams := smithy.InvalidParamsError{Context: "SimulatePrincipalPolicyInput"}
 	if v.PolicySourceArn == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("PolicySourceArn"))
+	}
+	if v.PolicyExclusionList != nil {
+		if err := validatePolicyExclusionsListType(v.PolicyExclusionList); err != nil {
+			invalidParams.AddNested("PolicyExclusionList", err.(smithy.InvalidParamsError))
+		}
 	}
 	if v.ActionNames == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("ActionNames"))
@@ -5191,6 +6750,50 @@ func validateOpTagUserInput(v *TagUserInput) error {
 	}
 }
 
+func validateOpTagWorkloadIdentityProviderInput(v *TagWorkloadIdentityProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "TagWorkloadIdentityProviderInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.Tags == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Tags"))
+	} else if v.Tags != nil {
+		if err := validateTagListType(v.Tags); err != nil {
+			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpTagWorkloadIdentityTemplateInput(v *TagWorkloadIdentityTemplateInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "TagWorkloadIdentityTemplateInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if v.Tags == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("Tags"))
+	} else if v.Tags != nil {
+		if err := validateTagListType(v.Tags); err != nil {
+			invalidParams.AddNested("Tags", err.(smithy.InvalidParamsError))
+		}
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpUntagInstanceProfileInput(v *UntagInstanceProfileInput) error {
 	if v == nil {
 		return nil
@@ -5335,6 +6938,42 @@ func validateOpUntagUserInput(v *UntagUserInput) error {
 	}
 }
 
+func validateOpUntagWorkloadIdentityProviderInput(v *UntagWorkloadIdentityProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "UntagWorkloadIdentityProviderInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.TagKeys == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("TagKeys"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpUntagWorkloadIdentityTemplateInput(v *UntagWorkloadIdentityTemplateInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "UntagWorkloadIdentityTemplateInput"}
+	if v.WorkloadIdentityTemplateArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityTemplateArn"))
+	}
+	if v.TagKeys == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("TagKeys"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpUpdateAccessKeyInput(v *UpdateAccessKeyInput) error {
 	if v == nil {
 		return nil
@@ -5371,6 +7010,21 @@ func validateOpUpdateAssumeRolePolicyInput(v *UpdateAssumeRolePolicyInput) error
 	}
 }
 
+func validateOpUpdateDelegationRequestInput(v *UpdateDelegationRequestInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "UpdateDelegationRequestInput"}
+	if v.DelegationRequestId == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("DelegationRequestId"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
 func validateOpUpdateGroupInput(v *UpdateGroupInput) error {
 	if v == nil {
 		return nil
@@ -5393,6 +7047,26 @@ func validateOpUpdateLoginProfileInput(v *UpdateLoginProfileInput) error {
 	invalidParams := smithy.InvalidParamsError{Context: "UpdateLoginProfileInput"}
 	if v.UserName == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpUpdateOpenIDConnectProviderInput(v *UpdateOpenIDConnectProviderInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "UpdateOpenIDConnectProviderInput"}
+	if v.OpenIDConnectProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("OpenIDConnectProviderArn"))
+	}
+	if v.ContextProvider != nil {
+		if err := validateContextProvider(v.ContextProvider); err != nil {
+			invalidParams.AddNested("ContextProvider", err.(smithy.InvalidParamsError))
+		}
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -5457,11 +7131,13 @@ func validateOpUpdateSAMLProviderInput(v *UpdateSAMLProviderInput) error {
 		return nil
 	}
 	invalidParams := smithy.InvalidParamsError{Context: "UpdateSAMLProviderInput"}
-	if v.SAMLMetadataDocument == nil {
-		invalidParams.Add(smithy.NewErrParamRequired("SAMLMetadataDocument"))
-	}
 	if v.SAMLProviderArn == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("SAMLProviderArn"))
+	}
+	if v.ContextProvider != nil {
+		if err := validateContextProvider(v.ContextProvider); err != nil {
+			invalidParams.AddNested("ContextProvider", err.(smithy.InvalidParamsError))
+		}
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams
@@ -5549,6 +7225,28 @@ func validateOpUpdateUserInput(v *UpdateUserInput) error {
 	invalidParams := smithy.InvalidParamsError{Context: "UpdateUserInput"}
 	if v.UserName == nil {
 		invalidParams.Add(smithy.NewErrParamRequired("UserName"))
+	}
+	if invalidParams.Len() > 0 {
+		return invalidParams
+	} else {
+		return nil
+	}
+}
+
+func validateOpUpdateWorkloadIdentityProviderOutboundSignerInput(v *UpdateWorkloadIdentityProviderOutboundSignerInput) error {
+	if v == nil {
+		return nil
+	}
+	invalidParams := smithy.InvalidParamsError{Context: "UpdateWorkloadIdentityProviderOutboundSignerInput"}
+	if v.WorkloadIdentityProviderArn == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("WorkloadIdentityProviderArn"))
+	}
+	if v.OutboundSigner == nil {
+		invalidParams.Add(smithy.NewErrParamRequired("OutboundSigner"))
+	} else if v.OutboundSigner != nil {
+		if err := validateWorkloadIdentityOutboundSignerConfiguration(v.OutboundSigner); err != nil {
+			invalidParams.AddNested("OutboundSigner", err.(smithy.InvalidParamsError))
+		}
 	}
 	if invalidParams.Len() > 0 {
 		return invalidParams

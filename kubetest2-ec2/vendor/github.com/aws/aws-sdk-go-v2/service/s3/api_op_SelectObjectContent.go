@@ -4,17 +4,17 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithysync "github.com/aws/smithy-go/sync"
 	"sync"
 )
 
-// This operation is not supported by directory buckets.
+// This operation is not supported for directory buckets.
 //
 // This action filters the contents of an Amazon S3 object based on a simple
 // structured query language (SQL) statement. In the request, along with the SQL
@@ -89,6 +89,10 @@ import (
 //
 // [PutBucketLifecycleConfiguration]
 //
+// You must URL encode any signed header values that contain spaces. For example,
+// if your header value is my file.txt , containing two spaces after my , you must
+// URL encode this value to my%20%20file.txt .
+//
 // [Appendix: SelectObjectContent Response]: https://docs.aws.amazon.com/AmazonS3/latest/API/RESTSelectObjectAppendix.html
 // [Selecting Content from Objects]: https://docs.aws.amazon.com/AmazonS3/latest/dev/selecting-content-from-objects.html
 // [PutBucketLifecycleConfiguration]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketLifecycleConfiguration.html
@@ -117,6 +121,9 @@ func (c *Client) SelectObjectContent(ctx context.Context, params *SelectObjectCo
 	return out, nil
 }
 
+// Learn Amazon S3 Select is no longer available to new customers. Existing
+// customers of Amazon S3 Select can continue to use the feature as usual. [Learn more]
+//
 // Request to filter the contents of an Amazon S3 object based on a simple
 // Structured Query Language (SQL) statement. In the request, along with the SQL
 // expression, you must specify a data serialization format (JSON or CSV) of the
@@ -124,6 +131,7 @@ func (c *Client) SelectObjectContent(ctx context.Context, params *SelectObjectCo
 // records that match the specified SQL expression. You must also specify the data
 // serialization format for the response. For more information, see [S3Select API Documentation].
 //
+// [Learn more]: http://aws.amazon.com/blogs/storage/how-to-optimize-querying-your-data-in-amazon-s3/
 // [S3Select API Documentation]: https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html
 type SelectObjectContentInput struct {
 
@@ -204,6 +212,55 @@ type SelectObjectContentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SelectObjectContentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SelectObjectContentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SelectObjectContentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.Expression != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_Expression, *v.Expression)
+	}
+	if v.ExpressionType != "" {
+		s.WriteString(schemas.SelectObjectContentRequest_ExpressionType, string(v.ExpressionType))
+	}
+	if v.InputSerialization != nil {
+		s.WriteStruct(schemas.SelectObjectContentRequest_InputSerialization)
+		v.InputSerialization.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Key != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_Key, *v.Key)
+	}
+	if v.OutputSerialization != nil {
+		s.WriteStruct(schemas.SelectObjectContentRequest_OutputSerialization)
+		v.OutputSerialization.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.RequestProgress != nil {
+		s.WriteStruct(schemas.SelectObjectContentRequest_RequestProgress)
+		v.RequestProgress.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SSECustomerAlgorithm != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_SSECustomerAlgorithm, *v.SSECustomerAlgorithm)
+	}
+	if v.SSECustomerKey != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_SSECustomerKey, *v.SSECustomerKey)
+	}
+	if v.SSECustomerKeyMD5 != nil {
+		s.WriteString(schemas.SelectObjectContentRequest_SSECustomerKeyMD5, *v.SSECustomerKeyMD5)
+	}
+	if v.ScanRange != nil {
+		s.WriteStruct(schemas.SelectObjectContentRequest_ScanRange)
+		v.ScanRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
 func (in *SelectObjectContentInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -219,85 +276,60 @@ type SelectObjectContentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SelectObjectContentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SelectObjectContentOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SelectObjectContentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *SelectObjectContentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.SelectObjectContentOutput, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
+
 // GetStream returns the type to interact with the event stream.
 func (o *SelectObjectContentOutput) GetStream() *SelectObjectContentEventStream {
 	return o.eventStream
 }
 
 func (c *Client) addOperationSelectObjectContentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SelectObjectContent, schemas.SelectObjectContentRequest, schemas.SelectObjectContentOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpSelectObjectContent{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SelectObjectContent, schemas.SelectObjectContentRequest, schemas.SelectObjectContentOutput), output: &SelectObjectContentOutput{}}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpSelectObjectContent{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Insert(&deserializeOpEventStreamSelectObjectContent{options: &options}, "OperationDeserializer", middleware.Before); err != nil {
 		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "SelectObjectContent"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addEventStreamSelectObjectContentMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
 		return err
 	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
 	if err = addIsExpressUserAgent(stack); err != nil {
+		return err
+	}
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpSelectObjectContentValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opSelectObjectContent(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addSelectObjectContentUpdateEndpoint(stack, options); err != nil {
@@ -312,6 +344,9 @@ func (c *Client) addOperationSelectObjectContentMiddlewares(stack *middleware.St
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -319,6 +354,9 @@ func (c *Client) addOperationSelectObjectContentMiddlewares(stack *middleware.St
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -329,14 +367,6 @@ func (v *SelectObjectContentInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opSelectObjectContent(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "SelectObjectContent",
-	}
 }
 
 // getSelectObjectContentBucketMember returns a pointer to string denoting a

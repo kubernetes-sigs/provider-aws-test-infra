@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Describes an Elastic IP address transfer. For more information, see [Transfer Elastic IP addresses] in the
@@ -20,8 +20,8 @@ import (
 // IP address transfer. During those seven days, the source account can view the
 // pending transfer by using this action. After seven days, the transfer expires
 // and ownership of the Elastic IP address returns to the source account. Accepted
-// transfers are visible to the source account for three days after the transfers
-// have been accepted.
+// transfers are visible to the source account for 14 days after the transfers have
+// been accepted.
 //
 // [Transfer Elastic IP addresses]: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-eips.html#transfer-EIPs-intro
 func (c *Client) DescribeAddressTransfers(ctx context.Context, params *DescribeAddressTransfersInput, optFns ...func(*Options)) (*DescribeAddressTransfersOutput, error) {
@@ -60,6 +60,27 @@ type DescribeAddressTransfersInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressTransfersInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressTransfersRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressTransfersInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationIds != nil {
+		serializeAllocationIdList(s, schemas.DescribeAddressTransfersRequest_AllocationIds, v.AllocationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAddressTransfersRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeAddressTransfersRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressTransfersRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeAddressTransfersOutput struct {
 
 	// The Elastic IP address transfer.
@@ -75,71 +96,50 @@ type DescribeAddressTransfersOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressTransfersOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressTransfersResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressTransfersOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddressTransfers != nil {
+		serializeAddressTransferList(s, schemas.DescribeAddressTransfersResult_AddressTransfers, v.AddressTransfers)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressTransfersResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeAddressTransfersOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAddressTransfersResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAddressTransfersResult_AddressTransfers:
+			return deserializeAddressTransferList(d, schemas.DescribeAddressTransfersResult_AddressTransfers, &v.AddressTransfers)
+		case schemas.DescribeAddressTransfersResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeAddressTransfersResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAddressTransfersMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressTransfers, schemas.DescribeAddressTransfersRequest, schemas.DescribeAddressTransfersResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAddressTransfers{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressTransfers, schemas.DescribeAddressTransfersRequest, schemas.DescribeAddressTransfersResult), output: &DescribeAddressTransfersOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAddressTransfers{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeAddressTransfers"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeAddressTransfers(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -152,6 +152,9 @@ func (c *Client) addOperationDescribeAddressTransfersMiddlewares(stack *middlewa
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -251,11 +254,3 @@ type DescribeAddressTransfersAPIClient interface {
 }
 
 var _ DescribeAddressTransfersAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeAddressTransfers(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeAddressTransfers",
-	}
-}

@@ -4,10 +4,10 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Gets the current state of block public access for AMIs at the account level in
@@ -15,7 +15,7 @@ import (
 //
 // For more information, see [Block public access to your AMIs] in the Amazon EC2 User Guide.
 //
-// [Block public access to your AMIs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-intro.html#block-public-access-to-amis
+// [Block public access to your AMIs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-public-access-to-amis.html
 func (c *Client) GetImageBlockPublicAccessState(ctx context.Context, params *GetImageBlockPublicAccessStateInput, optFns ...func(*Options)) (*GetImageBlockPublicAccessStateOutput, error) {
 	if params == nil {
 		params = &GetImageBlockPublicAccessStateInput{}
@@ -42,6 +42,18 @@ type GetImageBlockPublicAccessStateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageBlockPublicAccessStateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageBlockPublicAccessStateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageBlockPublicAccessStateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetImageBlockPublicAccessStateRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetImageBlockPublicAccessStateOutput struct {
 
 	// The current state of block public access for AMIs at the account level in the
@@ -55,77 +67,70 @@ type GetImageBlockPublicAccessStateOutput struct {
 	//   - unblocked - Your AMIs in the specified Region can be publicly shared.
 	ImageBlockPublicAccessState *string
 
+	// The entity that manages the state for block public access for AMIs. Possible
+	// values include:
+	//
+	//   - account - The state is managed by the account.
+	//
+	//   - declarative-policy - The state is managed by a declarative policy and can't
+	//   be modified by the account.
+	ManagedBy types.ManagedBy
+
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
 
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageBlockPublicAccessStateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageBlockPublicAccessStateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageBlockPublicAccessStateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageBlockPublicAccessState != nil {
+		s.WriteString(schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState, *v.ImageBlockPublicAccessState)
+	}
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetImageBlockPublicAccessStateResult_ManagedBy, string(v.ManagedBy))
+	}
+}
+func (v *GetImageBlockPublicAccessStateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetImageBlockPublicAccessStateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState:
+			v.ImageBlockPublicAccessState = new(string)
+			return d.ReadString(schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState, v.ImageBlockPublicAccessState)
+		case schemas.GetImageBlockPublicAccessStateResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetImageBlockPublicAccessStateResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.ManagedBy(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetImageBlockPublicAccessStateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageBlockPublicAccessState, schemas.GetImageBlockPublicAccessStateRequest, schemas.GetImageBlockPublicAccessStateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetImageBlockPublicAccessState{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageBlockPublicAccessState, schemas.GetImageBlockPublicAccessStateRequest, schemas.GetImageBlockPublicAccessStateResult), output: &GetImageBlockPublicAccessStateOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetImageBlockPublicAccessState{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetImageBlockPublicAccessState"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetImageBlockPublicAccessState(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -140,13 +145,8 @@ func (c *Client) addOperationGetImageBlockPublicAccessStateMiddlewares(stack *mi
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opGetImageBlockPublicAccessState(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetImageBlockPublicAccessState",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

@@ -4,10 +4,9 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Retrieve a JPG-format screenshot of a running instance to help with
@@ -40,7 +39,7 @@ type GetConsoleScreenshotInput struct {
 	// This member is required.
 	InstanceId *string
 
-	// Checks whether you have the required permissions for the action, without
+	// Checks whether you have the required permissions for the operation, without
 	// actually making the request, and provides an error response. If you have the
 	// required permissions, the error response is DryRunOperation . Otherwise, it is
 	// UnauthorizedOperation .
@@ -51,6 +50,24 @@ type GetConsoleScreenshotInput struct {
 	WakeUp *bool
 
 	noSmithyDocumentSerde
+}
+
+func (v *GetConsoleScreenshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetConsoleScreenshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetConsoleScreenshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetConsoleScreenshotRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetConsoleScreenshotRequest_InstanceId, *v.InstanceId)
+	}
+	if v.WakeUp != nil {
+		s.WriteBool(schemas.GetConsoleScreenshotRequest_WakeUp, *v.WakeUp)
+	}
 }
 
 type GetConsoleScreenshotOutput struct {
@@ -67,74 +84,54 @@ type GetConsoleScreenshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetConsoleScreenshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetConsoleScreenshotResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetConsoleScreenshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageData != nil {
+		s.WriteString(schemas.GetConsoleScreenshotResult_ImageData, *v.ImageData)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetConsoleScreenshotResult_InstanceId, *v.InstanceId)
+	}
+}
+func (v *GetConsoleScreenshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetConsoleScreenshotResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetConsoleScreenshotResult_ImageData:
+			v.ImageData = new(string)
+			return d.ReadString(schemas.GetConsoleScreenshotResult_ImageData, v.ImageData)
+		case schemas.GetConsoleScreenshotResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.GetConsoleScreenshotResult_InstanceId, v.InstanceId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetConsoleScreenshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetConsoleScreenshot, schemas.GetConsoleScreenshotRequest, schemas.GetConsoleScreenshotResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetConsoleScreenshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetConsoleScreenshot, schemas.GetConsoleScreenshotRequest, schemas.GetConsoleScreenshotResult), output: &GetConsoleScreenshotOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetConsoleScreenshot{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "GetConsoleScreenshot"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpGetConsoleScreenshotValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opGetConsoleScreenshot(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -149,13 +146,8 @@ func (c *Client) addOperationGetConsoleScreenshotMiddlewares(stack *middleware.S
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opGetConsoleScreenshot(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "GetConsoleScreenshot",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

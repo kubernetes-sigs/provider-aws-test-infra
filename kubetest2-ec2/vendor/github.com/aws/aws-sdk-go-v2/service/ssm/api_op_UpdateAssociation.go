@@ -4,11 +4,10 @@ package ssm
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ssm/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ssm/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Updates an association. You can update the association name and version, the
@@ -58,24 +57,47 @@ type UpdateAssociationInput struct {
 
 	// By default, when you update an association, the system runs it immediately
 	// after it is updated and then according to the schedule you specified. Specify
-	// this option if you don't want an association to run immediately after you update
-	// it. This parameter isn't supported for rate expressions.
+	// true for ApplyOnlyAtCronInterval if you want the association to run only
+	// according to the schedule you specified.
 	//
 	// If you chose this option when you created an association and later you edit
-	// that association or you make changes to the SSM document on which that
-	// association is based (by using the Documents page in the console), State Manager
-	// applies the association at the next specified cron interval. For example, if you
-	// chose the Latest version of an SSM document when you created an association and
-	// you edit the association by choosing a different document version on the
-	// Documents page, State Manager applies the association at the next specified cron
-	// interval if you previously selected this option. If this option wasn't selected,
-	// State Manager immediately runs the association.
+	// that association or you make changes to the Automation runbook or SSM document
+	// on which that association is based, State Manager applies the association at the
+	// next specified cron interval. For example, if you chose the Latest version of
+	// an SSM document when you created an association and you edit the association by
+	// choosing a different document version on the Documents page, State Manager
+	// applies the association at the next specified cron interval if you previously
+	// set ApplyOnlyAtCronInterval to true . If this option wasn't selected, State
+	// Manager immediately runs the association.
 	//
-	// You can reset this option. To do so, specify the no-apply-only-at-cron-interval
-	// parameter when you update the association from the command line. This parameter
-	// forces the association to run immediately after updating it and according to the
-	// interval specified.
+	// For more information, see [Understanding when associations are applied to resources] and [About target updates with Automation runbooks] in the Amazon Web Services Systems Manager User
+	// Guide.
+	//
+	// This parameter isn't supported for rate expressions.
+	//
+	// You can reset this parameter. To do so, specify the
+	// no-apply-only-at-cron-interval parameter when you update the association from
+	// the command line. This parameter forces the association to run immediately after
+	// updating it and according to the interval specified.
+	//
+	// [Understanding when associations are applied to resources]: https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html#state-manager-about-scheduling
+	// [About target updates with Automation runbooks]: https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html#runbook-target-updates
 	ApplyOnlyAtCronInterval bool
+
+	// A role used by association to take actions on your behalf. State Manager will
+	// assume this role and call required APIs when dispatching configurations to
+	// nodes. If not specified, [service-linked role for Systems Manager]will be used by default.
+	//
+	// It is recommended that you define a custom IAM role so that you have full
+	// control of the permissions that State Manager has when taking actions on your
+	// behalf.
+	//
+	// Service-linked role support in State Manager is being phased out. Associations
+	// relying on service-linked role may require updates in the future to continue
+	// functioning properly.
+	//
+	// [service-linked role for Systems Manager]: https://docs.aws.amazon.com/systems-manager/latest/userguide/using-service-linked-roles.html
+	AssociationDispatchAssumeRole *string
 
 	// The name of the association that you want to update.
 	AssociationName *string
@@ -87,13 +109,14 @@ type UpdateAssociationInput struct {
 
 	// Choose the parameter that will define how your automation will branch out. This
 	// target is required for associations that use an Automation runbook and target
-	// resources by using rate controls. Automation is a capability of Amazon Web
-	// Services Systems Manager.
+	// resources by using rate controls. Automation is a tool in Amazon Web Services
+	// Systems Manager.
 	AutomationTargetParameterName *string
 
 	// The names or Amazon Resource Names (ARNs) of the Change Calendar type documents
 	// you want to gate your associations under. The associations only run when that
-	// change calendar is open. For more information, see [Amazon Web Services Systems Manager Change Calendar].
+	// change calendar is open. For more information, see [Amazon Web Services Systems Manager Change Calendar]in the Amazon Web Services
+	// Systems Manager User Guide.
 	//
 	// [Amazon Web Services Systems Manager Change Calendar]: https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-change-calendar
 	CalendarNames []string
@@ -180,8 +203,8 @@ type UpdateAssociationInput struct {
 	OutputLocation *types.InstanceAssociationOutputLocation
 
 	// The parameters you want to update for the association. If you create a
-	// parameter using Parameter Store, a capability of Amazon Web Services Systems
-	// Manager, you can reference the parameter using {{ssm:parameter-name}} .
+	// parameter using Parameter Store, a tool in Amazon Web Services Systems Manager,
+	// you can reference the parameter using {{ssm:parameter-name}} .
 	Parameters map[string][]string
 
 	// The cron expression used to schedule the association that you want to update.
@@ -207,9 +230,9 @@ type UpdateAssociationInput struct {
 	// successfully, the association is NON-COMPLIANT .
 	//
 	// In MANUAL mode, you must specify the AssociationId as a parameter for the PutComplianceItems API
-	// operation. In this case, compliance data isn't managed by State Manager, a
-	// capability of Amazon Web Services Systems Manager. It is managed by your direct
-	// call to the PutComplianceItemsAPI operation.
+	// operation. In this case, compliance data isn't managed by State Manager, a tool
+	// in Amazon Web Services Systems Manager. It is managed by your direct call to the
+	// PutComplianceItemsAPI operation.
 	//
 	// By default, all associations use AUTO mode.
 	SyncCompliance types.AssociationSyncCompliance
@@ -217,6 +240,9 @@ type UpdateAssociationInput struct {
 	// A location is a combination of Amazon Web Services Regions and Amazon Web
 	// Services accounts where you want to run the association. Use this action to
 	// update an association in multiple Regions and multiple accounts.
+	//
+	// The TargetLocationAlarmConfiguration parameter is not supported by State
+	// Manager.
 	TargetLocations []types.TargetLocation
 
 	// A key-value mapping of document parameters to target resources. Both Targets
@@ -227,6 +253,85 @@ type UpdateAssociationInput struct {
 	Targets []types.Target
 
 	noSmithyDocumentSerde
+}
+
+func (v *UpdateAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AlarmConfiguration != nil {
+		s.WriteStruct(schemas.UpdateAssociationRequest_AlarmConfiguration)
+		v.AlarmConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ApplyOnlyAtCronInterval != false {
+		s.WriteBool(schemas.UpdateAssociationRequest_ApplyOnlyAtCronInterval, v.ApplyOnlyAtCronInterval)
+	}
+	if v.AssociationDispatchAssumeRole != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_AssociationDispatchAssumeRole, *v.AssociationDispatchAssumeRole)
+	}
+	if v.AssociationId != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_AssociationId, *v.AssociationId)
+	}
+	if v.AssociationName != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_AssociationName, *v.AssociationName)
+	}
+	if v.AssociationVersion != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_AssociationVersion, *v.AssociationVersion)
+	}
+	if v.AutomationTargetParameterName != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_AutomationTargetParameterName, *v.AutomationTargetParameterName)
+	}
+	if v.CalendarNames != nil {
+		serializeCalendarNameOrARNList(s, schemas.UpdateAssociationRequest_CalendarNames, v.CalendarNames)
+	}
+	if v.ComplianceSeverity != "" {
+		s.WriteString(schemas.UpdateAssociationRequest_ComplianceSeverity, string(v.ComplianceSeverity))
+	}
+	if v.DocumentVersion != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_DocumentVersion, *v.DocumentVersion)
+	}
+	if v.Duration != nil {
+		s.WriteInt32(schemas.UpdateAssociationRequest_Duration, *v.Duration)
+	}
+	if v.MaxConcurrency != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_MaxConcurrency, *v.MaxConcurrency)
+	}
+	if v.MaxErrors != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_MaxErrors, *v.MaxErrors)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_Name, *v.Name)
+	}
+	if v.OutputLocation != nil {
+		s.WriteStruct(schemas.UpdateAssociationRequest_OutputLocation)
+		v.OutputLocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Parameters != nil {
+		serializeParameters(s, schemas.UpdateAssociationRequest_Parameters, v.Parameters)
+	}
+	if v.ScheduleExpression != nil {
+		s.WriteString(schemas.UpdateAssociationRequest_ScheduleExpression, *v.ScheduleExpression)
+	}
+	if v.ScheduleOffset != nil {
+		s.WriteInt32(schemas.UpdateAssociationRequest_ScheduleOffset, *v.ScheduleOffset)
+	}
+	if v.SyncCompliance != "" {
+		s.WriteString(schemas.UpdateAssociationRequest_SyncCompliance, string(v.SyncCompliance))
+	}
+	if v.TargetLocations != nil {
+		serializeTargetLocations(s, schemas.UpdateAssociationRequest_TargetLocations, v.TargetLocations)
+	}
+	if v.TargetMaps != nil {
+		serializeTargetMaps(s, schemas.UpdateAssociationRequest_TargetMaps, v.TargetMaps)
+	}
+	if v.Targets != nil {
+		serializeTargets(s, schemas.UpdateAssociationRequest_Targets, v.Targets)
+	}
 }
 
 type UpdateAssociationOutput struct {
@@ -240,74 +345,50 @@ type UpdateAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationDescription != nil {
+		s.WriteStruct(schemas.UpdateAssociationResult_AssociationDescription)
+		v.AssociationDescription.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *UpdateAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UpdateAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.UpdateAssociationResult_AssociationDescription:
+			v.AssociationDescription = &types.AssociationDescription{}
+			return v.AssociationDescription.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUpdateAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateAssociation, schemas.UpdateAssociationRequest, schemas.UpdateAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsAwsjson11_serializeOpUpdateAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateAssociation, schemas.UpdateAssociationRequest, schemas.UpdateAssociationResult), output: &UpdateAssociationOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsAwsjson11_deserializeOpUpdateAssociation{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "UpdateAssociation"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpUpdateAssociationValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opUpdateAssociation(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -322,13 +403,8 @@ func (c *Client) addOperationUpdateAssociationMiddlewares(stack *middleware.Stac
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opUpdateAssociation(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "UpdateAssociation",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

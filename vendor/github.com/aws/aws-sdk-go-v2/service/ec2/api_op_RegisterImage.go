@@ -4,21 +4,15 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Registers an AMI. When you're creating an instance-store backed AMI,
 // registering the AMI is the final step in the creation process. For more
-// information about creating AMIs, see [Create your own AMI]in the Amazon Elastic Compute Cloud User
-// Guide.
-//
-// For Amazon EBS-backed instances, CreateImage creates and registers the AMI in a single
-// request, so you don't have to register the AMI yourself. We recommend that you
-// always use CreateImageunless you have a specific reason to use RegisterImage.
+// information about creating AMIs, see [Create an AMI from a snapshot]and [Create an instance-store backed AMI] in the Amazon EC2 User Guide.
 //
 // If needed, you can deregister an AMI at any time. Any modifications you make to
 // an AMI backed by an instance store volume invalidates its registration. If you
@@ -33,38 +27,38 @@ import (
 // mapping. If the snapshot is encrypted, or encryption by default is enabled, the
 // root volume of an instance launched from the AMI is encrypted.
 //
-// For more information, see [Create a Linux AMI from a snapshot] and [Use encryption with Amazon EBS-backed AMIs] in the Amazon Elastic Compute Cloud User Guide.
+// For more information, see [Create an AMI from a snapshot] and [Use encryption with EBS-backed AMIs] in the Amazon EC2 User Guide.
 //
 // # Amazon Web Services Marketplace product codes
 //
 // If any snapshots have Amazon Web Services Marketplace product codes, they are
 // copied to the new AMI.
 //
-// Windows and some Linux distributions, such as Red Hat Enterprise Linux (RHEL)
-// and SUSE Linux Enterprise Server (SLES), use the Amazon EC2 billing product code
-// associated with an AMI to verify the subscription status for package updates. To
-// create a new AMI for operating systems that require a billing product code,
-// instead of registering the AMI, do the following to preserve the billing product
-// code association:
-//
-//   - Launch an instance from an existing AMI with that billing product code.
-//
-//   - Customize the instance.
-//
-//   - Create an AMI from the instance using CreateImage.
+// In most cases, AMIs for Windows, RedHat, SUSE, and SQL Server require correct
+// licensing information to be present on the AMI. For more information, see [Understand AMI billing information]in
+// the Amazon EC2 User Guide. When creating an AMI from a snapshot, the
+// RegisterImage operation derives the correct billing information from the
+// snapshot's metadata, but this requires the appropriate metadata to be present.
+// To verify if the correct billing information was applied, check the
+// PlatformDetails field on the new AMI. If the field is empty or doesn't match the
+// expected operating system code (for example, Windows, RedHat, SUSE, or SQL), the
+// AMI creation was unsuccessful, and you should discard the AMI and instead create
+// the AMI from an instance. For more information, see [Create an AMI from an instance]in the Amazon EC2 User
+// Guide.
 //
 // If you purchase a Reserved Instance to apply to an On-Demand Instance that was
 // launched from an AMI with a billing product code, make sure that the Reserved
 // Instance has the matching billing product code. If you purchase a Reserved
-// Instance without the matching billing product code, the Reserved Instance will
-// not be applied to the On-Demand Instance. For information about how to obtain
-// the platform details and billing information of an AMI, see [Understand AMI billing information]in the Amazon EC2
-// User Guide.
+// Instance without the matching billing product code, the Reserved Instance is not
+// applied to the On-Demand Instance. For information about how to obtain the
+// platform details and billing information of an AMI, see [Understand AMI billing information]in the Amazon EC2 User
+// Guide.
 //
+// [Use encryption with EBS-backed AMIs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIEncryption.html
 // [Understand AMI billing information]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ami-billing-info.html
-// [Create a Linux AMI from a snapshot]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-an-ami-ebs.html#creating-launching-ami-from-snapshot
-// [Use encryption with Amazon EBS-backed AMIs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIEncryption.html
-// [Create your own AMI]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-an-ami.html
+// [Create an instance-store backed AMI]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-an-ami-instance-store.html
+// [Create an AMI from an instance]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-an-ami-ebs.html#how-to-create-ebs-ami
+// [Create an AMI from a snapshot]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-an-ami-ebs.html#creating-launching-ami-from-snapshot
 func (c *Client) RegisterImage(ctx context.Context, params *RegisterImageInput, optFns ...func(*Options)) (*RegisterImageOutput, error) {
 	if params == nil {
 		params = &RegisterImageInput{}
@@ -104,11 +98,11 @@ type RegisterImageInput struct {
 	// If your account is not authorized to specify billing product codes, you can
 	// publish AMIs that include billable software and list them on the Amazon Web
 	// Services Marketplace. You must first register as a seller on the Amazon Web
-	// Services Marketplace. For more information, see [Getting started as a seller]and [AMI-based products] in the Amazon Web Services
+	// Services Marketplace. For more information, see [Getting started as an Amazon Web Services Marketplace seller]and [AMI-based products in Amazon Web Services Marketplace] in the Amazon Web Services
 	// Marketplace Seller Guide.
 	//
-	// [Getting started as a seller]: https://docs.aws.amazon.com/marketplace/latest/userguide/user-guide-for-sellers.html
-	// [AMI-based products]: https://docs.aws.amazon.com/marketplace/latest/userguide/ami-products.html
+	// [AMI-based products in Amazon Web Services Marketplace]: https://docs.aws.amazon.com/marketplace/latest/userguide/ami-products.html
+	// [Getting started as an Amazon Web Services Marketplace seller]: https://docs.aws.amazon.com/marketplace/latest/userguide/user-guide-for-sellers.html
 	BillingProducts []string
 
 	// The block device mapping entries.
@@ -119,9 +113,9 @@ type RegisterImageInput struct {
 	// If you create an AMI on an Outpost, then all backing snapshots must be on the
 	// same Outpost or in the Region of that Outpost. AMIs on an Outpost that include
 	// local snapshots can be used to launch instances on the same Outpost only. For
-	// more information, [Amazon EBS local snapshots on Outposts]in the Amazon EBS User Guide.
+	// more information, [Create AMIs from local snapshots]in the Amazon EBS User Guide.
 	//
-	// [Amazon EBS local snapshots on Outposts]: https://docs.aws.amazon.com/ebs/latest/userguide/snapshots-outposts.html#ami
+	// [Create AMIs from local snapshots]: https://docs.aws.amazon.com/ebs/latest/userguide/snapshots-outposts.html#ami
 	BlockDeviceMappings []types.BlockDeviceMapping
 
 	// The boot mode of the AMI. A value of uefi-preferred indicates that the AMI
@@ -130,9 +124,9 @@ type RegisterImageInput struct {
 	// The operating system contained in the AMI must be configured to support the
 	// specified boot mode.
 	//
-	// For more information, see [Boot modes] in the Amazon EC2 User Guide.
+	// For more information, see [Instance launch behavior with Amazon EC2 boot modes] in the Amazon EC2 User Guide.
 	//
-	// [Boot modes]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ami-boot.html
+	// [Instance launch behavior with Amazon EC2 boot modes]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ami-boot.html
 	BootMode types.BootModeValues
 
 	// A description for your AMI.
@@ -153,10 +147,10 @@ type RegisterImageInput struct {
 
 	// The full path to your AMI manifest in Amazon S3 storage. The specified bucket
 	// must have the aws-exec-read canned access control list (ACL) to ensure that it
-	// can be accessed by Amazon EC2. For more information, see [Canned ACLs]in the Amazon S3
+	// can be accessed by Amazon EC2. For more information, see [Canned ACL]in the Amazon S3
 	// Service Developer Guide.
 	//
-	// [Canned ACLs]: https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html#canned-acl
+	// [Canned ACL]: https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html#canned-acl
 	ImageLocation *string
 
 	// Set to v2.0 to indicate that IMDSv2 is specified in the AMI. Instances launched
@@ -207,9 +201,9 @@ type RegisterImageInput struct {
 
 	// Base64 representation of the non-volatile UEFI variable store. To retrieve the
 	// UEFI data, use the [GetInstanceUefiData]command. You can inspect and modify the UEFI data by using
-	// the [python-uefivars tool]on GitHub. For more information, see [UEFI Secure Boot] in the Amazon EC2 User Guide.
+	// the [python-uefivars tool]on GitHub. For more information, see [UEFI Secure Boot for Amazon EC2 instances] in the Amazon EC2 User Guide.
 	//
-	// [UEFI Secure Boot]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/uefi-secure-boot.html
+	// [UEFI Secure Boot for Amazon EC2 instances]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/uefi-secure-boot.html
 	// [GetInstanceUefiData]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetInstanceUefiData
 	// [python-uefivars tool]: https://github.com/awslabs/python-uefivars
 	UefiData *string
@@ -220,6 +214,69 @@ type RegisterImageInput struct {
 	VirtualizationType *string
 
 	noSmithyDocumentSerde
+}
+
+func (v *RegisterImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RegisterImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RegisterImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Architecture != "" {
+		s.WriteString(schemas.RegisterImageRequest_Architecture, string(v.Architecture))
+	}
+	if v.BillingProducts != nil {
+		serializeBillingProductList(s, schemas.RegisterImageRequest_BillingProducts, v.BillingProducts)
+	}
+	if v.BlockDeviceMappings != nil {
+		serializeBlockDeviceMappingRequestList(s, schemas.RegisterImageRequest_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.BootMode != "" {
+		s.WriteString(schemas.RegisterImageRequest_BootMode, string(v.BootMode))
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.RegisterImageRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RegisterImageRequest_DryRun, *v.DryRun)
+	}
+	if v.EnaSupport != nil {
+		s.WriteBool(schemas.RegisterImageRequest_EnaSupport, *v.EnaSupport)
+	}
+	if v.ImageLocation != nil {
+		s.WriteString(schemas.RegisterImageRequest_ImageLocation, *v.ImageLocation)
+	}
+	if v.ImdsSupport != "" {
+		s.WriteString(schemas.RegisterImageRequest_ImdsSupport, string(v.ImdsSupport))
+	}
+	if v.KernelId != nil {
+		s.WriteString(schemas.RegisterImageRequest_KernelId, *v.KernelId)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.RegisterImageRequest_Name, *v.Name)
+	}
+	if v.RamdiskId != nil {
+		s.WriteString(schemas.RegisterImageRequest_RamdiskId, *v.RamdiskId)
+	}
+	if v.RootDeviceName != nil {
+		s.WriteString(schemas.RegisterImageRequest_RootDeviceName, *v.RootDeviceName)
+	}
+	if v.SriovNetSupport != nil {
+		s.WriteString(schemas.RegisterImageRequest_SriovNetSupport, *v.SriovNetSupport)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.RegisterImageRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TpmSupport != "" {
+		s.WriteString(schemas.RegisterImageRequest_TpmSupport, string(v.TpmSupport))
+	}
+	if v.UefiData != nil {
+		s.WriteString(schemas.RegisterImageRequest_UefiData, *v.UefiData)
+	}
+	if v.VirtualizationType != nil {
+		s.WriteString(schemas.RegisterImageRequest_VirtualizationType, *v.VirtualizationType)
+	}
 }
 
 // Contains the output of RegisterImage.
@@ -234,74 +291,48 @@ type RegisterImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RegisterImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RegisterImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RegisterImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageId != nil {
+		s.WriteString(schemas.RegisterImageResult_ImageId, *v.ImageId)
+	}
+}
+func (v *RegisterImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RegisterImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RegisterImageResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.RegisterImageResult_ImageId, v.ImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRegisterImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RegisterImage, schemas.RegisterImageRequest, schemas.RegisterImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRegisterImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RegisterImage, schemas.RegisterImageRequest, schemas.RegisterImageResult), output: &RegisterImageOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRegisterImage{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "RegisterImage"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpRegisterImageValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opRegisterImage(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -316,13 +347,8 @@ func (c *Client) addOperationRegisterImageMiddlewares(stack *middleware.Stack, o
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opRegisterImage(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "RegisterImage",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

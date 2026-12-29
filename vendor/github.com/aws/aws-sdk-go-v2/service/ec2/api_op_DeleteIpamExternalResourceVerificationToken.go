@@ -4,18 +4,18 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// Delete a verification token. A verification token is an Amazon Web
-// Services-generated random value that you can use to prove ownership of an
-// external resource. For example, you can use a verification token to validate
-// that you control a public IP address range when you bring an IP address range to
-// Amazon Web Services (BYOIP).
+// Delete a verification token.
+//
+// A verification token is an Amazon Web Services-generated random value that you
+// can use to prove ownership of an external resource. For example, you can use a
+// verification token to validate that you control a public IP address range when
+// you bring an IP address range to Amazon Web Services (BYOIP).
 func (c *Client) DeleteIpamExternalResourceVerificationToken(ctx context.Context, params *DeleteIpamExternalResourceVerificationTokenInput, optFns ...func(*Options)) (*DeleteIpamExternalResourceVerificationTokenOutput, error) {
 	if params == nil {
 		params = &DeleteIpamExternalResourceVerificationTokenInput{}
@@ -47,6 +47,21 @@ type DeleteIpamExternalResourceVerificationTokenInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamExternalResourceVerificationTokenInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamExternalResourceVerificationTokenRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamExternalResourceVerificationTokenInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamExternalResourceVerificationTokenRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamExternalResourceVerificationTokenId != nil {
+		s.WriteString(schemas.DeleteIpamExternalResourceVerificationTokenRequest_IpamExternalResourceVerificationTokenId, *v.IpamExternalResourceVerificationTokenId)
+	}
+}
+
 type DeleteIpamExternalResourceVerificationTokenOutput struct {
 
 	// The verification token.
@@ -58,74 +73,50 @@ type DeleteIpamExternalResourceVerificationTokenOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamExternalResourceVerificationTokenOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamExternalResourceVerificationTokenResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamExternalResourceVerificationTokenOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamExternalResourceVerificationToken != nil {
+		s.WriteStruct(schemas.DeleteIpamExternalResourceVerificationTokenResult_IpamExternalResourceVerificationToken)
+		v.IpamExternalResourceVerificationToken.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamExternalResourceVerificationTokenOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamExternalResourceVerificationTokenResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamExternalResourceVerificationTokenResult_IpamExternalResourceVerificationToken:
+			v.IpamExternalResourceVerificationToken = &types.IpamExternalResourceVerificationToken{}
+			return v.IpamExternalResourceVerificationToken.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamExternalResourceVerificationTokenMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamExternalResourceVerificationToken, schemas.DeleteIpamExternalResourceVerificationTokenRequest, schemas.DeleteIpamExternalResourceVerificationTokenResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamExternalResourceVerificationToken{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamExternalResourceVerificationToken, schemas.DeleteIpamExternalResourceVerificationTokenRequest, schemas.DeleteIpamExternalResourceVerificationTokenResult), output: &DeleteIpamExternalResourceVerificationTokenOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamExternalResourceVerificationToken{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DeleteIpamExternalResourceVerificationToken"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpDeleteIpamExternalResourceVerificationTokenValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDeleteIpamExternalResourceVerificationToken(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -140,13 +131,8 @@ func (c *Client) addOperationDeleteIpamExternalResourceVerificationTokenMiddlewa
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opDeleteIpamExternalResourceVerificationToken(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DeleteIpamExternalResourceVerificationToken",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

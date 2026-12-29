@@ -4,16 +4,15 @@ package s3
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	s3cust "github.com/aws/aws-sdk-go-v2/service/s3/internal/customizations"
+	"github.com/aws/aws-sdk-go-v2/service/s3/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// This operation is not supported by directory buckets.
+// This operation is not supported for directory buckets.
 //
 // Returns some or all (up to 1,000) of the objects in a bucket. You can use the
 // request parameters as selection criteria to return a subset of the objects in a
@@ -36,6 +35,10 @@ import (
 // [CreateBucket]
 //
 // [ListBuckets]
+//
+// You must URL encode any signed header values that contain spaces. For example,
+// if your header value is my file.txt , containing two spaces after my , you must
+// URL encode this value to my%20%20file.txt .
 //
 // [ListBuckets]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListBuckets.html
 // [PutObject]: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html
@@ -63,31 +66,32 @@ type ListObjectsInput struct {
 	//
 	// Directory buckets - When you use this operation with a directory bucket, you
 	// must use virtual-hosted-style requests in the format
-	// Bucket_name.s3express-az_id.region.amazonaws.com . Path-style requests are not
-	// supported. Directory bucket names must be unique in the chosen Availability
-	// Zone. Bucket names must follow the format bucket_base_name--az-id--x-s3 (for
-	// example, DOC-EXAMPLE-BUCKET--usw2-az1--x-s3 ). For information about bucket
-	// naming restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
+	// Bucket-name.s3express-zone-id.region-code.amazonaws.com . Path-style requests
+	// are not supported. Directory bucket names must be unique in the chosen Zone
+	// (Availability Zone or Local Zone). Bucket names must follow the format
+	// bucket-base-name--zone-id--x-s3 (for example,
+	// amzn-s3-demo-bucket--usw2-az1--x-s3 ). For information about bucket naming
+	// restrictions, see [Directory bucket naming rules]in the Amazon S3 User Guide.
 	//
-	// Access points - When you use this action with an access point, you must provide
-	// the alias of the access point in place of the bucket name or specify the access
-	// point ARN. When using the access point ARN, you must direct requests to the
-	// access point hostname. The access point hostname takes the form
+	// Access points - When you use this action with an access point for general
+	// purpose buckets, you must provide the alias of the access point in place of the
+	// bucket name or specify the access point ARN. When you use this action with an
+	// access point for directory buckets, you must provide the access point name in
+	// place of the bucket name. When using the access point ARN, you must direct
+	// requests to the access point hostname. The access point hostname takes the form
 	// AccessPointName-AccountId.s3-accesspoint.Region.amazonaws.com. When using this
 	// action with an access point through the Amazon Web Services SDKs, you provide
 	// the access point ARN in place of the bucket name. For more information about
 	// access point ARNs, see [Using access points]in the Amazon S3 User Guide.
 	//
-	// Access points and Object Lambda access points are not supported by directory
-	// buckets.
+	// Object Lambda access points are not supported by directory buckets.
 	//
-	// S3 on Outposts - When you use this action with Amazon S3 on Outposts, you must
-	// direct requests to the S3 on Outposts hostname. The S3 on Outposts hostname
-	// takes the form
-	// AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . When you
-	// use this action with S3 on Outposts through the Amazon Web Services SDKs, you
-	// provide the Outposts access point ARN in place of the bucket name. For more
-	// information about S3 on Outposts ARNs, see [What is S3 on Outposts?]in the Amazon S3 User Guide.
+	// S3 on Outposts - When you use this action with S3 on Outposts, you must direct
+	// requests to the S3 on Outposts hostname. The S3 on Outposts hostname takes the
+	// form AccessPointName-AccountId.outpostID.s3-outposts.Region.amazonaws.com . When
+	// you use this action with S3 on Outposts, the destination bucket must be the
+	// Outposts access point ARN or the access point alias. For more information about
+	// S3 on Outposts, see [What is S3 on Outposts?]in the Amazon S3 User Guide.
 	//
 	// [Directory bucket naming rules]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-naming-rules.html
 	// [What is S3 on Outposts?]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/S3onOutposts.html
@@ -97,14 +101,25 @@ type ListObjectsInput struct {
 	Bucket *string
 
 	// A delimiter is a character that you use to group keys.
+	//
+	// CommonPrefixes is filtered out from results if it is not lexicographically
+	// greater than the key-marker.
 	Delimiter *string
 
-	// Requests Amazon S3 to encode the object keys in the response and specifies the
-	// encoding method to use. An object key can contain any Unicode character;
-	// however, the XML 1.0 parser cannot parse some characters, such as characters
-	// with an ASCII value from 0 to 10. For characters that are not supported in XML
-	// 1.0, you can add this parameter to request that Amazon S3 encode the keys in the
-	// response.
+	// Encoding type used by Amazon S3 to encode the [object keys] in the response. Responses are
+	// encoded only in UTF-8. An object key can contain any Unicode character. However,
+	// the XML 1.0 parser can't parse certain characters, such as characters with an
+	// ASCII value from 0 to 10. For characters that aren't supported in XML 1.0, you
+	// can add this parameter to request that Amazon S3 encode the keys in the
+	// response. For more information about characters to avoid in object key names,
+	// see [Object key naming guidelines].
+	//
+	// When using the URL encoding type, non-ASCII characters that are used in an
+	// object's key name will be percent-encoded according to UTF-8 code values. For
+	// example, the object test_file(3).png will appear as test_file%283%29.png .
+	//
+	// [Object key naming guidelines]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html#object-key-guidelines
+	// [object keys]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
 	EncodingType types.EncodingType
 
 	// The account ID of the expected bucket owner. If the account ID that you provide
@@ -136,6 +151,38 @@ type ListObjectsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListObjectsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListObjectsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListObjectsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Delimiter != nil {
+		s.WriteString(schemas.ListObjectsRequest_Delimiter, *v.Delimiter)
+	}
+	if v.EncodingType != "" {
+		s.WriteString(schemas.ListObjectsRequest_EncodingType, string(v.EncodingType))
+	}
+	if v.ExpectedBucketOwner != nil {
+		s.WriteString(schemas.ListObjectsRequest_ExpectedBucketOwner, *v.ExpectedBucketOwner)
+	}
+	if v.Marker != nil {
+		s.WriteString(schemas.ListObjectsRequest_Marker, *v.Marker)
+	}
+	if v.MaxKeys != nil {
+		s.WriteInt32(schemas.ListObjectsRequest_MaxKeys, *v.MaxKeys)
+	}
+	if v.OptionalObjectAttributes != nil {
+		serializeOptionalObjectAttributesList(s, schemas.ListObjectsRequest_OptionalObjectAttributes, v.OptionalObjectAttributes)
+	}
+	if v.Prefix != nil {
+		s.WriteString(schemas.ListObjectsRequest_Prefix, *v.Prefix)
+	}
+	if v.RequestPayer != "" {
+		s.WriteString(schemas.ListObjectsRequest_RequestPayer, string(v.RequestPayer))
+	}
+}
 func (in *ListObjectsInput) bindEndpointParams(p *EndpointParameters) {
 
 	p.Bucket = in.Bucket
@@ -172,9 +219,20 @@ type ListObjectsOutput struct {
 	// MaxKeys value.
 	Delimiter *string
 
-	// Encoding type used by Amazon S3 to encode object keys in the response. If using
-	// url , non-ASCII characters used in an object's key name will be URL encoded. For
+	// Encoding type used by Amazon S3 to encode the [object keys] in the response. Responses are
+	// encoded only in UTF-8. An object key can contain any Unicode character. However,
+	// the XML 1.0 parser can't parse certain characters, such as characters with an
+	// ASCII value from 0 to 10. For characters that aren't supported in XML 1.0, you
+	// can add this parameter to request that Amazon S3 encode the keys in the
+	// response. For more information about characters to avoid in object key names,
+	// see [Object key naming guidelines].
+	//
+	// When using the URL encoding type, non-ASCII characters that are used in an
+	// object's key name will be percent-encoded according to UTF-8 code values. For
 	// example, the object test_file(3).png will appear as test_file%283%29.png .
+	//
+	// [Object key naming guidelines]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html#object-key-guidelines
+	// [object keys]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
 	EncodingType types.EncodingType
 
 	// A flag that indicates whether Amazon S3 returned all of the results that
@@ -206,9 +264,12 @@ type ListObjectsOutput struct {
 	Prefix *string
 
 	// If present, indicates that the requester was successfully charged for the
-	// request.
+	// request. For more information, see [Using Requester Pays buckets for storage transfers and usage]in the Amazon Simple Storage Service user
+	// guide.
 	//
 	// This functionality is not supported for directory buckets.
+	//
+	// [Using Requester Pays buckets for storage transfers and usage]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html
 	RequestCharged types.RequestCharged
 
 	// Metadata pertaining to the operation's result.
@@ -217,83 +278,123 @@ type ListObjectsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListObjectsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListObjectsOutput)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListObjectsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CommonPrefixes != nil {
+		serializeCommonPrefixList(s, schemas.ListObjectsOutput_CommonPrefixes, v.CommonPrefixes)
+	}
+	if v.Contents != nil {
+		serializeObjectList(s, schemas.ListObjectsOutput_Contents, v.Contents)
+	}
+	if v.Delimiter != nil {
+		s.WriteString(schemas.ListObjectsOutput_Delimiter, *v.Delimiter)
+	}
+	if v.EncodingType != "" {
+		s.WriteString(schemas.ListObjectsOutput_EncodingType, string(v.EncodingType))
+	}
+	if v.IsTruncated != nil {
+		s.WriteBool(schemas.ListObjectsOutput_IsTruncated, *v.IsTruncated)
+	}
+	if v.Marker != nil {
+		s.WriteString(schemas.ListObjectsOutput_Marker, *v.Marker)
+	}
+	if v.MaxKeys != nil {
+		s.WriteInt32(schemas.ListObjectsOutput_MaxKeys, *v.MaxKeys)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.ListObjectsOutput_Name, *v.Name)
+	}
+	if v.NextMarker != nil {
+		s.WriteString(schemas.ListObjectsOutput_NextMarker, *v.NextMarker)
+	}
+	if v.Prefix != nil {
+		s.WriteString(schemas.ListObjectsOutput_Prefix, *v.Prefix)
+	}
+	if v.RequestCharged != "" {
+		s.WriteString(schemas.ListObjectsOutput_RequestCharged, string(v.RequestCharged))
+	}
+}
+func (v *ListObjectsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ListObjectsOutput, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ListObjectsOutput_CommonPrefixes:
+			return deserializeCommonPrefixList(d, schemas.ListObjectsOutput_CommonPrefixes, &v.CommonPrefixes)
+		case schemas.ListObjectsOutput_Contents:
+			return deserializeObjectList(d, schemas.ListObjectsOutput_Contents, &v.Contents)
+		case schemas.ListObjectsOutput_Delimiter:
+			v.Delimiter = new(string)
+			return d.ReadString(schemas.ListObjectsOutput_Delimiter, v.Delimiter)
+		case schemas.ListObjectsOutput_EncodingType:
+			var ev string
+			if err := d.ReadString(schemas.ListObjectsOutput_EncodingType, &ev); err != nil {
+				return err
+			}
+			v.EncodingType = types.EncodingType(ev)
+			return nil
+		case schemas.ListObjectsOutput_IsTruncated:
+			v.IsTruncated = new(bool)
+			return d.ReadBool(schemas.ListObjectsOutput_IsTruncated, v.IsTruncated)
+		case schemas.ListObjectsOutput_Marker:
+			v.Marker = new(string)
+			return d.ReadString(schemas.ListObjectsOutput_Marker, v.Marker)
+		case schemas.ListObjectsOutput_MaxKeys:
+			v.MaxKeys = new(int32)
+			return d.ReadInt32(schemas.ListObjectsOutput_MaxKeys, v.MaxKeys)
+		case schemas.ListObjectsOutput_Name:
+			v.Name = new(string)
+			return d.ReadString(schemas.ListObjectsOutput_Name, v.Name)
+		case schemas.ListObjectsOutput_NextMarker:
+			v.NextMarker = new(string)
+			return d.ReadString(schemas.ListObjectsOutput_NextMarker, v.NextMarker)
+		case schemas.ListObjectsOutput_Prefix:
+			v.Prefix = new(string)
+			return d.ReadString(schemas.ListObjectsOutput_Prefix, v.Prefix)
+		case schemas.ListObjectsOutput_RequestCharged:
+			var ev string
+			if err := d.ReadString(schemas.ListObjectsOutput_RequestCharged, &ev); err != nil {
+				return err
+			}
+			v.RequestCharged = types.RequestCharged(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationListObjectsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListObjects, schemas.ListObjectsRequest, schemas.ListObjectsOutput)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsRestxml_serializeOpListObjects{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListObjects, schemas.ListObjectsRequest, schemas.ListObjectsOutput), output: &ListObjectsOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsRestxml_deserializeOpListObjects{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ListObjects"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
-		return err
-	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
 	if err = addPutBucketContextMiddleware(stack); err != nil {
 		return err
 	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
 	if err = addIsExpressUserAgent(stack); err != nil {
+		return err
+	}
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpListObjectsValidationMiddleware(stack); err != nil {
 		return err
 	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opListObjects(options.Region), middleware.Before); err != nil {
-		return err
-	}
 	if err = addMetadataRetrieverMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addListObjectsUpdateEndpoint(stack, options); err != nil {
@@ -308,6 +409,12 @@ func (c *Client) addOperationListObjectsMiddlewares(stack *middleware.Stack, opt
 	if err = disableAcceptEncodingGzip(stack); err != nil {
 		return err
 	}
+	if err = s3cust.HandleResponseErrorWith200Status(stack); err != nil {
+		return err
+	}
+	if err = s3cust.HandleErrorResponseWithoutCode(stack); err != nil {
+		return err
+	}
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
@@ -315,6 +422,9 @@ func (c *Client) addOperationListObjectsMiddlewares(stack *middleware.Stack, opt
 		return err
 	}
 	if err = addSerializeImmutableHostnameBucketMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -325,14 +435,6 @@ func (v *ListObjectsInput) bucket() (string, bool) {
 		return "", false
 	}
 	return *v.Bucket, true
-}
-
-func newServiceMetadataMiddleware_opListObjects(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ListObjects",
-	}
 }
 
 // getListObjectsBucketMember returns a pointer to string denoting a provided

@@ -4,21 +4,22 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"time"
 )
 
-// Attaches an EBS volume to a running or stopped instance and exposes it to the
-// instance with the specified device name.
+// Attaches an Amazon EBS volume to a running or stopped instance, and exposes it
+// to the instance with the specified device name.
 //
-// Encrypted EBS volumes must be attached to instances that support Amazon EBS
-// encryption. For more information, see [Amazon EBS encryption]in the Amazon EBS User Guide.
+// The maximum number of Amazon EBS volumes that you can attach to an instance
+// depends on the instance type. If you exceed the volume attachment limit for an
+// instance type, the attachment request fails with the AttachmentLimitExceeded
+// error. For more information, see [Instance volume limits].
 //
-// After you attach an EBS volume, you must make it available. For more
+// After you attach an EBS volume, you must make it available for use. For more
 // information, see [Make an EBS volume available for use].
 //
 // If a volume has an Amazon Web Services Marketplace product code:
@@ -36,9 +37,9 @@ import (
 //
 // For more information, see [Attach an Amazon EBS volume to an instance] in the Amazon EBS User Guide.
 //
-// [Amazon EBS encryption]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html
 // [Make an EBS volume available for use]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-using-volumes.html
 // [Attach an Amazon EBS volume to an instance]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html
+// [Instance volume limits]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/volume_limits.html
 func (c *Client) AttachVolume(ctx context.Context, params *AttachVolumeInput, optFns ...func(*Options)) (*AttachVolumeOutput, error) {
 	if params == nil {
 		params = &AttachVolumeInput{}
@@ -78,39 +79,104 @@ type AttachVolumeInput struct {
 	// UnauthorizedOperation .
 	DryRun *bool
 
+	// The index of the EBS card. Some instance types support multiple EBS cards. The
+	// default EBS card index is 0.
+	EbsCardIndex *int32
+
 	noSmithyDocumentSerde
+}
+
+func (v *AttachVolumeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachVolumeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachVolumeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Device != nil {
+		s.WriteString(schemas.AttachVolumeRequest_Device, *v.Device)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AttachVolumeRequest_DryRun, *v.DryRun)
+	}
+	if v.EbsCardIndex != nil {
+		s.WriteInt32(schemas.AttachVolumeRequest_EbsCardIndex, *v.EbsCardIndex)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.AttachVolumeRequest_InstanceId, *v.InstanceId)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.AttachVolumeRequest_VolumeId, *v.VolumeId)
+	}
 }
 
 // Describes volume attachment details.
 type AttachVolumeOutput struct {
 
-	// The ARN of the Amazon ECS or Fargate task to which the volume is attached.
+	// The ARN of the Amazon Web Services-managed resource to which the volume is
+	// attached.
 	AssociatedResource *string
 
 	// The time stamp when the attachment initiated.
 	AttachTime *time.Time
+
+	// The name of the Availability Zone of the attachment. For a Multi-Availability
+	// Zone volume, compare this value with the volume's AvailabilityZone (the active
+	// Availability Zone) and the standby Availability Zone in its
+	// MultiAvailabilityZoneConfiguration to determine whether the instance is in the
+	// active or the standby Availability Zone.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone of the attachment. For a Multi-Availability
+	// Zone volume, compare this value with the volume's AvailabilityZoneId (the
+	// active Availability Zone) and the standby Availability Zone ID in its
+	// MultiAvailabilityZoneConfiguration to determine whether the instance is in the
+	// active or the standby Availability Zone.
+	AvailabilityZoneId *string
 
 	// Indicates whether the EBS volume is deleted on instance termination.
 	DeleteOnTermination *bool
 
 	// The device name.
 	//
-	// If the volume is attached to a Fargate task, this parameter returns null .
+	// If the volume is attached to an Amazon Web Services-managed resource, this
+	// parameter returns null .
 	Device *string
+
+	// The index of the EBS card. Some instance types support multiple EBS cards. The
+	// default EBS card index is 0.
+	EbsCardIndex *int32
 
 	// The ID of the instance.
 	//
-	// If the volume is attached to a Fargate task, this parameter returns null .
+	// If the volume is attached to an Amazon Web Services-managed resource, this
+	// parameter returns null .
 	InstanceId *string
 
-	// The service principal of Amazon Web Services service that owns the underlying
-	// instance to which the volume is attached.
+	// The service principal of the Amazon Web Services service that owns the
+	// underlying resource to which the volume is attached.
 	//
-	// This parameter is returned only for volumes that are attached to Fargate tasks.
+	// This parameter is returned only for volumes that are attached to Amazon Web
+	// Services-managed resources.
 	InstanceOwningService *string
 
 	// The attachment state of the volume.
 	State types.VolumeAttachmentState
+
+	// A read-only value that indicates whether the volume is reporting TRIM support
+	// to the operating system for this attachment. Amazon EBS sets this value from the
+	// volume's TrimOnAttach setting when the volume attaches, and the value doesn't
+	// change for the life of the attachment. You can't set TrimState directly. To
+	// change it, modify TrimOnAttach , then detach and reattach the volume. For
+	// volumes with Multi-Attach enabled, each attachment has its own TrimState . This
+	// value isn't returned for unattached volumes.
+	//
+	// Valid values:
+	//
+	//   - enabled : The volume reports TRIM support to the operating system.
+	//
+	//   - disabled : The volume does not report TRIM support to the operating system.
+	TrimState types.TrimState
 
 	// The ID of the volume.
 	VolumeId *string
@@ -121,74 +187,122 @@ type AttachVolumeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachVolumeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.VolumeAttachment)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachVolumeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociatedResource != nil {
+		s.WriteString(schemas.VolumeAttachment_AssociatedResource, *v.AssociatedResource)
+	}
+	if v.AttachTime != nil {
+		s.WriteTime(schemas.VolumeAttachment_AttachTime, *v.AttachTime)
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.VolumeAttachment_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.VolumeAttachment_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.DeleteOnTermination != nil {
+		s.WriteBool(schemas.VolumeAttachment_DeleteOnTermination, *v.DeleteOnTermination)
+	}
+	if v.Device != nil {
+		s.WriteString(schemas.VolumeAttachment_Device, *v.Device)
+	}
+	if v.EbsCardIndex != nil {
+		s.WriteInt32(schemas.VolumeAttachment_EbsCardIndex, *v.EbsCardIndex)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.VolumeAttachment_InstanceId, *v.InstanceId)
+	}
+	if v.InstanceOwningService != nil {
+		s.WriteString(schemas.VolumeAttachment_InstanceOwningService, *v.InstanceOwningService)
+	}
+	if v.State != "" {
+		s.WriteString(schemas.VolumeAttachment_State, string(v.State))
+	}
+	if v.TrimState != "" {
+		s.WriteString(schemas.VolumeAttachment_TrimState, string(v.TrimState))
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.VolumeAttachment_VolumeId, *v.VolumeId)
+	}
+}
+func (v *AttachVolumeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.VolumeAttachment, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.VolumeAttachment_AssociatedResource:
+			v.AssociatedResource = new(string)
+			return d.ReadString(schemas.VolumeAttachment_AssociatedResource, v.AssociatedResource)
+		case schemas.VolumeAttachment_AttachTime:
+			v.AttachTime = new(time.Time)
+			return d.ReadTime(schemas.VolumeAttachment_AttachTime, v.AttachTime)
+		case schemas.VolumeAttachment_AvailabilityZone:
+			v.AvailabilityZone = new(string)
+			return d.ReadString(schemas.VolumeAttachment_AvailabilityZone, v.AvailabilityZone)
+		case schemas.VolumeAttachment_AvailabilityZoneId:
+			v.AvailabilityZoneId = new(string)
+			return d.ReadString(schemas.VolumeAttachment_AvailabilityZoneId, v.AvailabilityZoneId)
+		case schemas.VolumeAttachment_DeleteOnTermination:
+			v.DeleteOnTermination = new(bool)
+			return d.ReadBool(schemas.VolumeAttachment_DeleteOnTermination, v.DeleteOnTermination)
+		case schemas.VolumeAttachment_Device:
+			v.Device = new(string)
+			return d.ReadString(schemas.VolumeAttachment_Device, v.Device)
+		case schemas.VolumeAttachment_EbsCardIndex:
+			v.EbsCardIndex = new(int32)
+			return d.ReadInt32(schemas.VolumeAttachment_EbsCardIndex, v.EbsCardIndex)
+		case schemas.VolumeAttachment_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.VolumeAttachment_InstanceId, v.InstanceId)
+		case schemas.VolumeAttachment_InstanceOwningService:
+			v.InstanceOwningService = new(string)
+			return d.ReadString(schemas.VolumeAttachment_InstanceOwningService, v.InstanceOwningService)
+		case schemas.VolumeAttachment_State:
+			var ev string
+			if err := d.ReadString(schemas.VolumeAttachment_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.VolumeAttachmentState(ev)
+			return nil
+		case schemas.VolumeAttachment_TrimState:
+			var ev string
+			if err := d.ReadString(schemas.VolumeAttachment_TrimState, &ev); err != nil {
+				return err
+			}
+			v.TrimState = types.TrimState(ev)
+			return nil
+		case schemas.VolumeAttachment_VolumeId:
+			v.VolumeId = new(string)
+			return d.ReadString(schemas.VolumeAttachment_VolumeId, v.VolumeId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAttachVolumeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachVolume, schemas.AttachVolumeRequest, schemas.VolumeAttachment)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAttachVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachVolume, schemas.AttachVolumeRequest, schemas.VolumeAttachment), output: &AttachVolumeOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAttachVolume{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "AttachVolume"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpAttachVolumeValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opAttachVolume(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -203,13 +317,8 @@ func (c *Client) addOperationAttachVolumeMiddlewares(stack *middleware.Stack, op
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opAttachVolume(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "AttachVolume",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

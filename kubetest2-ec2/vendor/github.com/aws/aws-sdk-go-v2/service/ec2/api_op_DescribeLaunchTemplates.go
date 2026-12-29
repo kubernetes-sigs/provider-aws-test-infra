@@ -5,10 +5,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Describes one or more launch templates.
@@ -50,6 +50,11 @@ type DescribeLaunchTemplatesInput struct {
 	//   all resources assigned a tag with a specific key, regardless of the tag value.
 	Filters []types.Filter
 
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
+
 	// One or more launch template IDs.
 	LaunchTemplateIds []string
 
@@ -67,6 +72,36 @@ type DescribeLaunchTemplatesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLaunchTemplatesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLaunchTemplatesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLaunchTemplatesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLaunchTemplatesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLaunchTemplatesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeLaunchTemplatesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.LaunchTemplateIds != nil {
+		serializeLaunchTemplateIdStringList(s, schemas.DescribeLaunchTemplatesRequest_LaunchTemplateIds, v.LaunchTemplateIds)
+	}
+	if v.LaunchTemplateNames != nil {
+		serializeLaunchTemplateNameStringList(s, schemas.DescribeLaunchTemplatesRequest_LaunchTemplateNames, v.LaunchTemplateNames)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLaunchTemplatesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLaunchTemplatesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeLaunchTemplatesOutput struct {
 
 	// Information about the launch templates.
@@ -82,71 +117,50 @@ type DescribeLaunchTemplatesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLaunchTemplatesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLaunchTemplatesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLaunchTemplatesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplates != nil {
+		serializeLaunchTemplateSet(s, schemas.DescribeLaunchTemplatesResult_LaunchTemplates, v.LaunchTemplates)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLaunchTemplatesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeLaunchTemplatesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLaunchTemplatesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLaunchTemplatesResult_LaunchTemplates:
+			return deserializeLaunchTemplateSet(d, schemas.DescribeLaunchTemplatesResult_LaunchTemplates, &v.LaunchTemplates)
+		case schemas.DescribeLaunchTemplatesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLaunchTemplatesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLaunchTemplatesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLaunchTemplates, schemas.DescribeLaunchTemplatesRequest, schemas.DescribeLaunchTemplatesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLaunchTemplates{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLaunchTemplates, schemas.DescribeLaunchTemplatesRequest, schemas.DescribeLaunchTemplatesResult), output: &DescribeLaunchTemplatesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLaunchTemplates{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeLaunchTemplates"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeLaunchTemplates(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -159,6 +173,9 @@ func (c *Client) addOperationDescribeLaunchTemplatesMiddlewares(stack *middlewar
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -260,11 +277,3 @@ type DescribeLaunchTemplatesAPIClient interface {
 }
 
 var _ DescribeLaunchTemplatesAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeLaunchTemplates(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeLaunchTemplates",
-	}
-}

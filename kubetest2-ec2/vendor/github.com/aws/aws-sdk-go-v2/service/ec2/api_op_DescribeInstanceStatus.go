@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"time"
 )
@@ -26,6 +25,16 @@ import (
 //     to identify hardware and software issues. For more information, see [Status checks for your instances]and [Troubleshoot instances with failed status checks]in
 //     the Amazon EC2 User Guide.
 //
+//   - Application status checks - Amazon EC2 reports application-level health
+//     status for instances, indicating whether applications running on the instance
+//     are functioning properly.
+//
+//   - Performance status checks - Amazon EC2 monitors for hardware issues that
+//     affect the performance of accelerated computing instances without making the
+//     instance unreachable. Performance status checks run only on supported
+//     accelerated instance types. For more information, see [Status checks for your instances]in the Amazon EC2 User
+//     Guide.
+//
 //   - Scheduled events - Amazon EC2 can schedule events (such as reboot, stop, or
 //     terminate) for your instances related to hardware issues, software updates, or
 //     system maintenance. For more information, see [Scheduled events for your instances]in the Amazon EC2 User Guide.
@@ -34,6 +43,11 @@ import (
 //     them through their termination. For more information, see [Instance lifecycle]in the Amazon EC2
 //     User Guide.
 //
+// The Amazon EC2 API follows an eventual consistency model. This means that the
+// result of an API command you run that creates or modifies resources might not be
+// immediately available to all subsequent commands you run. For guidance on how to
+// manage eventual consistency, see [Eventual consistency in the Amazon EC2 API]in the Amazon EC2 Developer Guide.
+//
 // The order of the elements in the response, including those within nested
 // structures, might vary. Applications should not assume the elements appear in a
 // particular order.
@@ -41,6 +55,7 @@ import (
 // [Troubleshoot instances with failed status checks]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/TroubleshootingInstances.html
 // [Instance lifecycle]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html
 // [Status checks for your instances]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring-system-instance-status-check.html
+// [Eventual consistency in the Amazon EC2 API]: https://docs.aws.amazon.com/ec2/latest/devguide/eventual-consistency.html
 // [Scheduled events for your instances]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring-instances-status-check_sched.html
 func (c *Client) DescribeInstanceStatus(ctx context.Context, params *DescribeInstanceStatusInput, optFns ...func(*Options)) (*DescribeInstanceStatusOutput, error) {
 	if params == nil {
@@ -59,7 +74,7 @@ func (c *Client) DescribeInstanceStatus(ctx context.Context, params *DescribeIns
 
 type DescribeInstanceStatusInput struct {
 
-	// Checks whether you have the required permissions for the action, without
+	// Checks whether you have the required permissions for the operation, without
 	// actually making the request, and provides an error response. If you have the
 	// required permissions, the error response is DryRunOperation . Otherwise, it is
 	// UnauthorizedOperation .
@@ -68,6 +83,8 @@ type DescribeInstanceStatusInput struct {
 	// The filters.
 	//
 	//   - availability-zone - The Availability Zone of the instance.
+	//
+	//   - availability-zone-id - The ID of the Availability Zone of the instance.
 	//
 	//   - event.code - The code for the scheduled event ( instance-reboot |
 	//   system-reboot | system-maintenance | instance-retirement | instance-stop ).
@@ -101,11 +118,32 @@ type DescribeInstanceStatusInput struct {
 	//   - instance-status.status - The status of the instance ( ok | impaired |
 	//   initializing | insufficient-data | not-applicable ).
 	//
+	//   - operator.managed - A Boolean that indicates whether this is a managed
+	//   instance.
+	//
+	//   - operator.principal - The principal that manages the instance. Only valid for
+	//   managed instances, where managed is true .
+	//
 	//   - system-status.reachability - Filters on system status where the name is
 	//   reachability ( passed | failed | initializing | insufficient-data ).
 	//
 	//   - system-status.status - The system status of the instance ( ok | impaired |
 	//   initializing | insufficient-data | not-applicable ).
+	//
+	//   - attached-ebs-status.status - The status of the attached EBS volume for the
+	//   instance ( ok | impaired | initializing | insufficient-data | not-applicable ).
+	//
+	//   - application-status.status - The application status of the instance ( ok |
+	//   impaired | initializing | insufficient-data | not-applicable ).
+	//
+	//   - performance-status.status - The performance status of the instance ( ok |
+	//   impaired | initializing | insufficient-data | not-applicable ).
+	//
+	//   - performance-status.impaired-since - The date and time when the performance
+	//   status became impaired (for example, 2014-09-15T17:15:20.000Z ).
+	//
+	//   - performance-status.remediation - The recommended action to remediate the
+	//   impaired instance, if one is available (for example, reboot ).
 	Filters []types.Filter
 
 	// When true , includes the health status for all instances. When false , includes
@@ -113,6 +151,11 @@ type DescribeInstanceStatusInput struct {
 	//
 	// Default: false
 	IncludeAllInstances *bool
+
+	// Indicates whether to include managed resources in the output. If this parameter
+	// is set to true , the output includes resources that are managed by Amazon Web
+	// Services services, even if managed resource visibility is set to hidden.
+	IncludeManagedResources *bool
 
 	// The instance IDs.
 	//
@@ -138,6 +181,36 @@ type DescribeInstanceStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceStatusRequest_Filters, v.Filters)
+	}
+	if v.IncludeAllInstances != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_IncludeAllInstances, *v.IncludeAllInstances)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstanceStatusRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceStatusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceStatusRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceStatusOutput struct {
 
 	// Information about the status of the instances.
@@ -153,71 +226,50 @@ type DescribeInstanceStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceStatuses != nil {
+		serializeInstanceStatusList(s, schemas.DescribeInstanceStatusResult_InstanceStatuses, v.InstanceStatuses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceStatusResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceStatusResult_InstanceStatuses:
+			return deserializeInstanceStatusList(d, schemas.DescribeInstanceStatusResult_InstanceStatuses, &v.InstanceStatuses)
+		case schemas.DescribeInstanceStatusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceStatusResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceStatus, schemas.DescribeInstanceStatusRequest, schemas.DescribeInstanceStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceStatus, schemas.DescribeInstanceStatusRequest, schemas.DescribeInstanceStatusResult), output: &DescribeInstanceStatusOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceStatus{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeInstanceStatus"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeInstanceStatus(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -230,6 +282,9 @@ func (c *Client) addOperationDescribeInstanceStatusMiddlewares(stack *middleware
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -399,7 +454,11 @@ func instanceStatusOkStateRetryable(ctx context.Context, input *DescribeInstance
 		var v2 []types.SummaryStatus
 		for _, v := range v1 {
 			v3 := v.InstanceStatus
-			v4 := v3.Status
+			var v4 types.SummaryStatus
+			if v3 != nil {
+				v5 := v3.Status
+				v4 = v5
+			}
 			v2 = append(v2, v4)
 		}
 		expectedValue := "ok"
@@ -428,6 +487,9 @@ func instanceStatusOkStateRetryable(ctx context.Context, input *DescribeInstance
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -595,7 +657,11 @@ func systemStatusOkStateRetryable(ctx context.Context, input *DescribeInstanceSt
 		var v2 []types.SummaryStatus
 		for _, v := range v1 {
 			v3 := v.SystemStatus
-			v4 := v3.Status
+			var v4 types.SummaryStatus
+			if v3 != nil {
+				v5 := v3.Status
+				v4 = v5
+			}
 			v2 = append(v2, v4)
 		}
 		expectedValue := "ok"
@@ -612,6 +678,9 @@ func systemStatusOkStateRetryable(ctx context.Context, input *DescribeInstanceSt
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -715,11 +784,3 @@ type DescribeInstanceStatusAPIClient interface {
 }
 
 var _ DescribeInstanceStatusAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeInstanceStatus(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeInstanceStatus",
-	}
-}

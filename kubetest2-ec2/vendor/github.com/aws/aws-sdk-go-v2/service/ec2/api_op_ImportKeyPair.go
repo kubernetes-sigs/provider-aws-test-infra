@@ -4,24 +4,20 @@ package ec2
 
 import (
 	"context"
-	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-// Imports the public key from an RSA or ED25519 key pair that you created with a
-// third-party tool. Compare this with CreateKeyPair, in which Amazon Web Services creates the
-// key pair and gives the keys to you (Amazon Web Services keeps a copy of the
-// public key). With ImportKeyPair, you create the key pair and give Amazon Web
-// Services just the public key. The private key is never transferred between you
-// and Amazon Web Services.
+// Imports the public key from an RSA or ED25519 key pair that you created using a
+// third-party tool. You give Amazon Web Services only the public key. The private
+// key is never transferred between you and Amazon Web Services.
 //
-// For more information about key pairs, see [Amazon EC2 key pairs] in the Amazon Elastic Compute Cloud
-// User Guide.
+// For more information about the requirements for importing a key pair, see [Create a key pair and import the public key to Amazon EC2] in
+// the Amazon EC2 User Guide.
 //
-// [Amazon EC2 key pairs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-key-pairs.html
+// [Create a key pair and import the public key to Amazon EC2]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-key-pairs.html#how-to-generate-your-own-key-and-import-it-to-aws
 func (c *Client) ImportKeyPair(ctx context.Context, params *ImportKeyPairInput, optFns ...func(*Options)) (*ImportKeyPairOutput, error) {
 	if params == nil {
 		params = &ImportKeyPairInput{}
@@ -44,8 +40,7 @@ type ImportKeyPairInput struct {
 	// This member is required.
 	KeyName *string
 
-	// The public key. For API calls, the text must be base64-encoded. For command
-	// line tools, base64 encoding is performed for you.
+	// The public key.
 	//
 	// This member is required.
 	PublicKeyMaterial []byte
@@ -60,6 +55,27 @@ type ImportKeyPairInput struct {
 	TagSpecifications []types.TagSpecification
 
 	noSmithyDocumentSerde
+}
+
+func (v *ImportKeyPairInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportKeyPairRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportKeyPairInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportKeyPairRequest_DryRun, *v.DryRun)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.ImportKeyPairRequest_KeyName, *v.KeyName)
+	}
+	if v.PublicKeyMaterial != nil {
+		s.WriteBlob(schemas.ImportKeyPairRequest_PublicKeyMaterial, v.PublicKeyMaterial)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.ImportKeyPairRequest_TagSpecifications, v.TagSpecifications)
+	}
 }
 
 type ImportKeyPairOutput struct {
@@ -88,74 +104,65 @@ type ImportKeyPairOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportKeyPairOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportKeyPairResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportKeyPairOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.KeyFingerprint != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyFingerprint, *v.KeyFingerprint)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyName, *v.KeyName)
+	}
+	if v.KeyPairId != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyPairId, *v.KeyPairId)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.ImportKeyPairResult_Tags, v.Tags)
+	}
+}
+func (v *ImportKeyPairOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportKeyPairResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportKeyPairResult_KeyFingerprint:
+			v.KeyFingerprint = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyFingerprint, v.KeyFingerprint)
+		case schemas.ImportKeyPairResult_KeyName:
+			v.KeyName = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyName, v.KeyName)
+		case schemas.ImportKeyPairResult_KeyPairId:
+			v.KeyPairId = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyPairId, v.KeyPairId)
+		case schemas.ImportKeyPairResult_Tags:
+			return deserializeTagList(d, schemas.ImportKeyPairResult_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportKeyPairMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportKeyPair, schemas.ImportKeyPairRequest, schemas.ImportKeyPairResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportKeyPair{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportKeyPair, schemas.ImportKeyPairRequest, schemas.ImportKeyPairResult), output: &ImportKeyPairOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportKeyPair{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "ImportKeyPair"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpImportKeyPairValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opImportKeyPair(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -170,13 +177,8 @@ func (c *Client) addOperationImportKeyPairMiddlewares(stack *middleware.Stack, o
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
 		return err
 	}
-	return nil
-}
-
-func newServiceMetadataMiddleware_opImportKeyPair(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "ImportKeyPair",
+	if err = addInterceptors(stack, options); err != nil {
+		return err
 	}
+	return nil
 }

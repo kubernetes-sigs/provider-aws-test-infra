@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 	smithywaiter "github.com/aws/smithy-go/waiter"
 	"strconv"
 	"time"
@@ -29,12 +28,26 @@ import (
 // deregistered AMI are terminated, specifying the ID of the image will eventually
 // return an error indicating that the AMI ID cannot be found.
 //
+// When Allowed AMIs is set to enabled , only allowed images are returned in the
+// results, with the imageAllowed field set to true for each image. In audit-mode ,
+// the imageAllowed field is set to true for images that meet the account's
+// Allowed AMIs criteria, and false for images that don't meet the criteria. For
+// more information, see [Allowed AMIs].
+//
+// The Amazon EC2 API follows an eventual consistency model. This means that the
+// result of an API command you run that creates or modifies resources might not be
+// immediately available to all subsequent commands you run. For guidance on how to
+// manage eventual consistency, see [Eventual consistency in the Amazon EC2 API]in the Amazon EC2 Developer Guide.
+//
 // We strongly recommend using only paginated requests. Unpaginated requests are
 // susceptible to throttling and timeouts.
 //
 // The order of the elements in the response, including those within nested
 // structures, might vary. Applications should not assume the elements appear in a
 // particular order.
+//
+// [Allowed AMIs]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-allowed-amis.html
+// [Eventual consistency in the Amazon EC2 API]: https://docs.aws.amazon.com/ec2/latest/devguide/eventual-consistency.html
 func (c *Client) DescribeImages(ctx context.Context, params *DescribeImagesInput, optFns ...func(*Options)) (*DescribeImagesOutput, error) {
 	if params == nil {
 		params = &DescribeImagesInput{}
@@ -91,10 +104,13 @@ type DescribeImagesInput struct {
 	//   in GiB.
 	//
 	//   - block-device-mapping.volume-type - The volume type of the Amazon EBS volume (
-	//   io1 | io2 | gp2 | gp3 | sc1 | st1 | standard ).
+	//   io1 | io2 | io2a | gp2 | gp3 | gp3a | sc1 | st1 | standard ).
 	//
 	//   - block-device-mapping.encrypted - A Boolean that indicates whether the Amazon
 	//   EBS volume is encrypted.
+	//
+	//   - boot-mode – The boot mode of the image ( legacy-bios | uefi | uefi-preferred
+	//   ).
 	//
 	//   - creation-date - The time when the image was created, in the ISO 8601 format
 	//   in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), for example,
@@ -106,11 +122,46 @@ type DescribeImagesInput struct {
 	//   - ena-support - A Boolean that indicates whether enhanced networking with ENA
 	//   is enabled.
 	//
+	//   - free-tier-eligible - A Boolean that indicates whether this image can be used
+	//   under the Amazon Web Services Free Tier ( true | false ).
+	//
 	//   - hypervisor - The hypervisor type ( ovm | xen ).
+	//
+	//   - image-allowed - A Boolean that indicates whether the image meets the
+	//   criteria specified for Allowed AMIs.
 	//
 	//   - image-id - The ID of the image.
 	//
+	//   - image-watermark.source-image-creation-time - The creation date of the source
+	//   AMI, in the ISO 8601 format in the UTC time zone (
+	//   YYYY-MM-DDTHH:MM:SS.ssssss+HH:MM ). You can use a wildcard ( * ), for example,
+	//   2021-09-29T* , which matches an entire day.
+	//
+	//   - image-watermark.source-image-id - The ID of the AMI to which the watermark
+	//   was originally attached.
+	//
+	//   - image-watermark.source-image-region - The Region where the watermark was
+	//   originally attached.
+	//
+	//   - image-watermark.watermark-creation-time - The date and time the watermark
+	//   was attached to the AMI, in the ISO 8601 format in the UTC time zone (
+	//   YYYY-MM-DDTHH:MM:SS.ssssss+HH:MM ). You can use a wildcard ( * ), for example,
+	//   2021-09-29T* , which matches an entire day.
+	//
+	//   - image-watermark.watermark-key - The watermark identifier, in
+	//   accountId:watermarkName format (for example, 123456789012:approvedAmi ).
+	//
 	//   - image-type - The image type ( machine | kernel | ramdisk ).
+	//
+	//   - instance-type-specification.supported-instance-type – The instance types
+	//   that are compatible with the AMI, as specified by the AMI owner. Values can be
+	//   individual instance types (for example, t3.micro ) or wildcard patterns that
+	//   match multiple instance types (for example, t3.* ).
+	//
+	//   - instance-type-specification.unsupported-instance-type – The instance types
+	//   that are not compatible with the AMI, as specified by the AMI owner. Values can
+	//   be individual instance types (for example, t3.micro ) or wildcard patterns
+	//   that match multiple instance types (for example, t3.* ).
 	//
 	//   - is-public - A Boolean that indicates whether the image is public.
 	//
@@ -120,19 +171,28 @@ type DescribeImagesInput struct {
 	//
 	//   - name - The name of the AMI (provided during image creation).
 	//
-	//   - owner-alias - The owner alias ( amazon | aws-marketplace ). The valid
-	//   aliases are defined in an Amazon-maintained list. This is not the Amazon Web
-	//   Services account alias that can be set using the IAM console. We recommend that
-	//   you use the Owner request parameter instead of this filter.
+	//   - owner-alias - The owner alias ( amazon | aws-backup-vault | aws-marketplace
+	//   ). The valid aliases are defined in an Amazon-maintained list. This is not the
+	//   Amazon Web Services account alias that can be set using the IAM console. We
+	//   recommend that you use the Owner request parameter instead of this filter.
 	//
 	//   - owner-id - The Amazon Web Services account ID of the owner. We recommend
 	//   that you use the Owner request parameter instead of this filter.
+	//
+	//   - owner-organization-path - The organization path of the owning account, in
+	//   the format of the aws:PrincipalOrgPaths condition key (for example,
+	//   o-123/r-xxx/ou-def/ou-abc/ ).
 	//
 	//   - platform - The platform. The only supported value is windows .
 	//
 	//   - product-code - The product code.
 	//
 	//   - product-code.type - The type of the product code ( marketplace ).
+	//
+	//   - public-ssm-parameter-name - The name of a public Systems Manager parameter
+	//   associated with the AMI. The parameter must be in a trusted Amazon Web Services
+	//   namespace under aws/service/ . Returns all AMIs that have ever been associated
+	//   with the parameter, including previous versions.
 	//
 	//   - ramdisk-id - The RAM disk ID.
 	//
@@ -141,6 +201,50 @@ type DescribeImagesInput struct {
 	//
 	//   - root-device-type - The type of the root device volume ( ebs | instance-store
 	//   ).
+	//
+	//   - scan-result.critical-fix-available-since - The earliest date and time, in
+	//   the ISO 8601 format in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), at which
+	//   Amazon Inspector reported a fix as available for a critical severity finding
+	//   on the AMI.
+	//
+	//   - scan-result.finding-scan-date - The date and time, in the ISO 8601 format in
+	//   the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), of the most recent Amazon
+	//   Inspector scan of the AMI.
+	//
+	//   - scan-result.high-fix-available-since - The earliest date and time, in the
+	//   ISO 8601 format in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), at which Amazon
+	//   Inspector reported a fix as available for a high severity finding on the AMI.
+	//
+	//   - scan-result.highest-finding-severity-label - The highest severity among the
+	//   AMI's Amazon Inspector findings, whether or not a fix is available. The valid
+	//   values are the following Amazon Inspector severity levels:
+	//
+	//   - informational - CVSS score of 0.
+	//
+	//   - low - CVSS score of 0.1 to 3.9.
+	//
+	//   - medium - CVSS score of 4.0 to 6.9.
+	//
+	//   - high - CVSS score of 7.0 to 8.9.
+	//
+	//   - critical - CVSS score of 9.0 to 10.0.
+	//
+	//   - scan-result.informational-fix-available-since - The earliest date and time,
+	//   in the ISO 8601 format in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), at which
+	//   Amazon Inspector reported a fix as available for an informational severity
+	//   finding on the AMI.
+	//
+	//   - scan-result.low-fix-available-since - The earliest date and time, in the ISO
+	//   8601 format in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), at which Amazon
+	//   Inspector reported a fix as available for a low severity finding on the AMI.
+	//
+	//   - scan-result.medium-fix-available-since - The earliest date and time, in the
+	//   ISO 8601 format in the UTC time zone (YYYY-MM-DDThh:mm:ss.sssZ), at which Amazon
+	//   Inspector reported a fix as available for a medium severity finding on the AMI.
+	//
+	//   - source-image-id - The ID of the source AMI from which the AMI was created.
+	//
+	//   - source-image-region - The Region of the source AMI.
 	//
 	//   - source-instance-id - The ID of the instance that the AMI was created from if
 	//   the AMI was created using CreateImage. This filter is applicable only if the AMI
@@ -155,7 +259,7 @@ type DescribeImagesInput struct {
 	//   - sriov-net-support - A value of simple indicates that enhanced networking
 	//   with the Intel 82599 VF interface is enabled.
 	//
-	//   - tag : - The key/value combination of a tag assigned to the resource. Use the
+	//   - tag: - The key/value combination of a tag assigned to the resource. Use the
 	//   tag key in the filter name and the tag value as the filter value. For example,
 	//   to find all resources that have a tag with the key Owner and the value TeamA ,
 	//   specify tag:Owner for the filter name and TeamA for the filter value.
@@ -198,12 +302,48 @@ type DescribeImagesInput struct {
 	NextToken *string
 
 	// Scopes the results to images with the specified owners. You can specify a
-	// combination of Amazon Web Services account IDs, self , amazon , and
-	// aws-marketplace . If you omit this parameter, the results include all images for
-	// which you have launch permissions, regardless of ownership.
+	// combination of Amazon Web Services account IDs, self , amazon , aws-backup-vault
+	// , and aws-marketplace . If you omit this parameter, the results include all
+	// images for which you have launch permissions, regardless of ownership.
 	Owners []string
 
 	noSmithyDocumentSerde
+}
+
+func (v *DescribeImagesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImagesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImagesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_DryRun, *v.DryRun)
+	}
+	if v.ExecutableUsers != nil {
+		serializeExecutableByStringList(s, schemas.DescribeImagesRequest_ExecutableUsers, v.ExecutableUsers)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeImagesRequest_Filters, v.Filters)
+	}
+	if v.ImageIds != nil {
+		serializeImageIdStringList(s, schemas.DescribeImagesRequest_ImageIds, v.ImageIds)
+	}
+	if v.IncludeDeprecated != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_IncludeDeprecated, *v.IncludeDeprecated)
+	}
+	if v.IncludeDisabled != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_IncludeDisabled, *v.IncludeDisabled)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeImagesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImagesRequest_NextToken, *v.NextToken)
+	}
+	if v.Owners != nil {
+		serializeOwnerStringList(s, schemas.DescribeImagesRequest_Owners, v.Owners)
+	}
 }
 
 type DescribeImagesOutput struct {
@@ -221,71 +361,50 @@ type DescribeImagesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImagesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImagesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImagesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Images != nil {
+		serializeImageList(s, schemas.DescribeImagesResult_Images, v.Images)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImagesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeImagesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeImagesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeImagesResult_Images:
+			return deserializeImageList(d, schemas.DescribeImagesResult_Images, &v.Images)
+		case schemas.DescribeImagesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeImagesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeImagesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	if err := stack.Serialize.Add(&setOperationInputMiddleware{}, middleware.After); err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImages, schemas.DescribeImagesRequest, schemas.DescribeImagesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeImages{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImages, schemas.DescribeImagesRequest, schemas.DescribeImagesResult), output: &DescribeImagesOutput{}}, middleware.After); err != nil {
 		return err
-	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeImages{}, middleware.After)
-	if err != nil {
-		return err
-	}
-	if err := addProtocolFinalizerMiddlewares(stack, options, "DescribeImages"); err != nil {
-		return fmt.Errorf("add protocol finalizers: %v", err)
 	}
 
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = addClientRequestID(stack); err != nil {
-		return err
-	}
-	if err = addComputeContentLength(stack); err != nil {
-		return err
-	}
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
 	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetry(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = addRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addSetLegacyContextSigningOptionsMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addTimeOffsetBuild(stack, c); err != nil {
-		return err
-	}
-	if err = addUserAgentRetryMode(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opDescribeImages(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = addRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -298,6 +417,9 @@ func (c *Client) addOperationDescribeImagesMiddlewares(stack *middleware.Stack, 
 		return err
 	}
 	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
@@ -504,6 +626,9 @@ func imageAvailableStateRetryable(ctx context.Context, input *DescribeImagesInpu
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -692,6 +817,9 @@ func imageExistsStateRetryable(ctx context.Context, input *DescribeImagesInput, 
 		}
 	}
 
+	if err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -791,11 +919,3 @@ type DescribeImagesAPIClient interface {
 }
 
 var _ DescribeImagesAPIClient = (*Client)(nil)
-
-func newServiceMetadataMiddleware_opDescribeImages(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		OperationName: "DescribeImages",
-	}
-}
